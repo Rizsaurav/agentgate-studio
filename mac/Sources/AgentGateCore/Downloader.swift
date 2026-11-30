@@ -119,12 +119,6 @@ public struct Downloader: Sendable {
     throw DownloadError.gaveUp(attempts: attempt, last: lastError)
   }
 
-  /// Removes any partial file left for `destination`.
-  public static func discardPartial(for destination: URL) throws {
-    let part = destination.appendingPathExtension("part")
-    if FileManager.default.fileExists(atPath: part.path) { try FileManager.default.removeItem(at: part) }
-  }
-
   public static func sha256(of url: URL) throws -> String {
     let handle = try FileHandle(forReadingFrom: url)
     defer { try? handle.close() }
