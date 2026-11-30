@@ -39,7 +39,9 @@ private func run(_ id: Int, _ workflow: String, sha: String, _ status: String, _
   }
 
   @Test func aGitThatDoesNotAnswerIsReportedAsWaitingNotAsNoRepo() {
-    let slow = GitHubRepo.run("/bin/sleep", ["5"], timeout: 0.3)
+    // The child must outlive the wait by a wide margin: on a busy CI runner, starting a process and waking the
+    // waiting thread can take seconds, and a 5-second child sometimes finished first and read as "not timed out".
+    let slow = GitHubRepo.run("/bin/sleep", ["60"], timeout: 0.3)
     #expect(slow.timedOut && slow.output == nil)
     let empty = FileManager.default.temporaryDirectory.appendingPathComponent("norepo-\(UUID().uuidString)")
     try? FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
