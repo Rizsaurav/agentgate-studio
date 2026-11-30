@@ -69,19 +69,32 @@ public enum RepairOperation: Sendable, Equatable, Hashable {
     public static func < (a: Tier, b: Tier) -> Bool { a.rawValue < b.rawValue }
   }
 
-  public func tier(downloadBytes: UInt64) -> Tier {
+  /// Re-downloads larger than this ask first, unless the user chose Hands-off. The user can change it.
+  public static let defaultAskAboveBytes: UInt64 = 10 * MemoryBudget.gib
+
+  /// Tier 3 (never) is not here: commands ToolPolicy blocks are refused before anyone is asked.
+  public func tier(downloadBytes: UInt64, askAboveBytes: UInt64 = RepairOperation.defaultAskAboveBytes) -> Tier {
     switch self {
     case .freeDisk, .lowerQuantization, .setQuantization, .runCommand: .ask
     case .useMirror: .notify
-    case .retryDownload: downloadBytes > MemoryBudget.gib ? .notify : .act
+    case .retryDownload: downloadBytes > askAboveBytes ? .ask : downloadBytes > MemoryBudget.gib ? .notify : .act
     case .reduceContext, .restartRuntime, .cancelAndCleanUp, .setContext: .act
     }
   }
 
-  /// Whether the user must say yes first, given how much autonomy they chose.
-  public func needsApproval(downloadBytes: UInt64, autonomy: Autonomy = .careful) -> Bool {
-    let tier = tier(downloadBytes: downloadBytes)
-    return tier == .ask || (tier == .notify && autonomy == .careful)
+  /// Whether the user must say yes first, given how much autonomy they chose. Deleting, lowering quality and
+  /// commands always ask, whatever the setting.
+  public func needsApproval(
+    downloadBytes: UInt64, autonomy: Autonomy = .careful,
+    askAboveBytes: UInt64 = RepairOperation.defaultAskAboveBytes
+  ) -> Bool {
+    let tier = tier(downloadBytes: downloadBytes, askAboveBytes: askAboveBytes)
+    switch autonomy {
+    case .careful: return tier >= .notify
+    case .balanced: return tier == .ask
+    // Hands-off re-downloads over the size limit with a note; everything else in tier 2 still asks.
+    case .handsOff: return tier == .ask && self != .retryDownload
+    }
   }
 
   public var summary: String {
@@ -106,11 +119,22 @@ public enum Autonomy: String, Codable, Sendable, CaseIterable {
   case careful
   /// Also switches to a listed mirror or retries a big download on its own, and says so in the bar.
   case balanced
+  /// Also re-downloads past the size limit on its own. Deleting, lowering quality and commands still ask.
+  case handsOff
+
+  public var title: String {
+    switch self {
+    case .careful: "Careful"
+    case .balanced: "Balanced"
+    case .handsOff: "Hands-off"
+    }
+  }
 
   public var summary: String {
     switch self {
     case .careful: "Asks before switching download source or re-downloading over 1 GB."
-    case .balanced: "Switches to a listed mirror or retries a big download on its own and tells you. Still asks before deleting, lowering quality or running commands."
+    case .balanced: "Switches to a listed mirror or retries a big download on its own and tells you. Still asks before deleting, lowering quality, re-downloading past your size limit or running commands."
+    case .handsOff: "Also re-downloads past your size limit on its own and tells you. Still asks before deleting, lowering quality or running commands."
     }
   }
 }
@@ -191,7 +215,16 @@ public struct FailureReport: Sendable, Equatable, Codable {
 /// Removes keys, tokens and private paths from text that is logged or shown to an assistant.
 public enum Redaction {
   public static func clean(_ text: String, root: URL, label: String) -> String {
-    var out = text.replacingOccurrences(of: root.path, with: label)
+    var out = secrets(text.replacingOccurrences(of: root.path, with: label))
+    out = out.replacingOccurrences(
+      of: #"(?<![\w<])/(Users|home|private|var|tmp|Volumes|Library|opt|etc)/[^\s'"):,]+"#, with: "<path>",
+      options: .regularExpression)
+    return out
+  }
+
+  /// Removes keys and tokens only, for text the user reads on this Mac, where paths are what they need to see.
+  public static func secrets(_ text: String) -> String {
+    var out = text
     let rules: [(String, String)] = [
       (#"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)"#, "<secret>"),
       (#"(?i)(bearer|api[-_ ]?key)[=: ]+\S+"#, "$1 <secret>"),
@@ -201,7 +234,6 @@ public enum Redaction {
       (#"\bAIza[0-9A-Za-z_\-]{35}\b"#, "<secret>"),
       (#"\bxox[baprs]-[A-Za-z0-9-]{10,}"#, "<secret>"),
       (#"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"#, "<secret>"),
-      (#"(?<![\w<])/(Users|home|private|var|tmp|Volumes|Library|opt|etc)/[^\s'"):,]+"#, "<path>"),
     ]
     for (pattern, template) in rules {
       out = out.replacingOccurrences(of: pattern, with: template, options: .regularExpression)

@@ -43,30 +43,8 @@ public struct GitHubRepo: Sendable, Equatable, Hashable, CustomStringConvertible
   static func run(_ exe: String, _ args: [String]) -> String? { run(exe, args, timeout: 10).output }
 
   static func run(_ exe: String, _ args: [String], timeout: TimeInterval) -> (output: String?, timedOut: Bool) {
-    let process = Process()
-    process.executableURL = URL(fileURLWithPath: exe)
-    process.arguments = args
-    let out = Pipe()
-    process.standardOutput = out
-    process.standardError = FileHandle.nullDevice
-    process.standardInput = FileHandle.nullDevice
-    do { try process.run() } catch { return (nil, false) }
-    let killed = Flag()
-    DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
-      if process.isRunning { killed.set(); process.terminate() }
-    }
-    let data = out.fileHandleForReading.readDataToEndOfFile()
-    process.waitUntilExit()
-    if killed.value { return (nil, true) }
-    return (process.terminationStatus == 0 ? String(decoding: data, as: UTF8.self) : nil, false)
+    Git.run(args, exe: exe, timeout: timeout)
   }
-}
-
-final class Flag: @unchecked Sendable {
-  private let lock = NSLock()
-  private var raised = false
-  func set() { lock.withLock { raised = true } }
-  var value: Bool { lock.withLock { raised } }
 }
 
 public struct WorkflowRun: Decodable, Sendable, Identifiable, Equatable {

@@ -21,10 +21,12 @@ import {
   DEFAULT_SCANNER_URL,
   LlmGuardScanner,
   ModelPuller,
+  ensureOllama,
   OllamaCatalog,
   ProtectionPipeline,
   SqliteSecurityEvents,
   ProjectService,
+  ProjectImportService,
   RunService,
   SecretCredentialStore,
   CLOUD_PROVIDERS,
@@ -33,6 +35,7 @@ import {
   SqliteSettings,
   SessionService,
   SqliteProjects,
+  SqliteProjectImports,
   SqliteSessions,
   openDatabase,
   startOllama,
@@ -40,6 +43,8 @@ import {
 
 type Controller = {
   projects: ProjectService;
+  projectImports: SqliteProjectImports;
+  projectImportService: ProjectImportService;
   sessions: SessionService;
   runs: RunService;
   ollama: OllamaCatalog;
@@ -96,6 +101,7 @@ function controller(): Controller {
     );
     mkdirSync(docsRoot, { recursive: true });
     const projectService = new ProjectService(projectRepository);
+    const projectImports = new SqliteProjectImports(db);
     const context = new ContextService(
       new SqliteContext(db),
       projectRepository,
@@ -114,6 +120,12 @@ function controller(): Controller {
       projectRepository,
       docsRoot,
       (document, chunks) => guard.screenDocument(document, chunks),
+    );
+    const projectImportService = new ProjectImportService(
+      projectService,
+      context,
+      documents,
+      projectImports,
     );
     // The evaluation suite is version-controlled in the repository, not in the data directory.
     // Resolved at runtime on purpose, so the bundler must not trace the whole repository.
@@ -141,6 +153,8 @@ function controller(): Controller {
     runs.start();
     globalController.controller = {
       projects: projectService,
+      projectImports,
+      projectImportService,
       sessions: new SessionService(sessionRepository, projectRepository),
       runs,
       ollama,
@@ -151,7 +165,10 @@ function controller(): Controller {
       security,
       evals,
       repoRoot,
-      puller: new ModelPuller(process.env.AGENTGATE_OLLAMA_URL),
+      // Installing a model also installs and starts Ollama when this computer has none.
+      puller: new ModelPuller(ollamaUrl, {
+        prepare: (report, signal) => ensureOllama(ollamaUrl, report, signal),
+      }),
       agentStore,
       agentModel: new AgentModel(
         new SecretCredentialStore(secrets, [AGENT_PROVIDER]),
@@ -170,6 +187,8 @@ function controller(): Controller {
   return globalController.controller;
 }
 export const projects = () => controller().projects;
+export const projectImports = () => controller().projectImports;
+export const projectImportService = () => controller().projectImportService;
 export const sessions = () => controller().sessions;
 export const runs = () => controller().runs;
 export const ollama = () => controller().ollama;
