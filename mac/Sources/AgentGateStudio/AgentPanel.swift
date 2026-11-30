@@ -28,6 +28,8 @@ struct AgentPanel: View {
       .pickerStyle(.segmented).frame(width: 320)
       Text(app.autonomy.summary).font(.system(size: 12)).foregroundStyle(Theme.muted)
         .fixedSize(horizontal: false, vertical: true)
+      Text("Permissions").font(.system(size: 13, weight: .semibold))
+      PermissionList(role: .supervisor, access: .full)
       HStack(spacing: 16) {
         Stepper("Ask before re-downloading over \(app.askAboveGB) GB", value: $bound.askAboveGB, in: 1...200)
         Stepper("Wait \(app.approvalMinutes) min for an answer", value: $bound.approvalMinutes, in: 1...60)
