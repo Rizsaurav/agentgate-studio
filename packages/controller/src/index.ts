@@ -4,6 +4,15 @@ export {
   projectIdSchema,
 } from './projects';
 export type { Project } from './projects';
+export {
+  parseProjectManifest,
+  ProjectImportFailure,
+  ProjectImportService,
+  projectDocumentPathSchema,
+  projectManifestSchema,
+  SqliteProjectImports,
+} from './project-import';
+export type { ProjectImportMetadata, ProjectManifest } from './project-import';
 export { openDatabase } from './database';
 export { SqliteProjects } from './sqlite-projects';
 export { SqliteSessions } from './sqlite-sessions';
@@ -84,8 +93,8 @@ export {
 } from './evals';
 export type { GuardrailRate, GuardrailRates } from './evals';
 export { condenseLog, failureSignature } from './ci-log';
-export { ModelPuller, modelNameSchema } from './local-models';
-export type { PullState } from './local-models';
+export { ModelPuller, PULL_STEPS, modelNameSchema } from './local-models';
+export type { PullOptions, PullState, PullStep } from './local-models';
 export { HuggingFaceCatalog, TRUSTED_PUBLISHERS } from './hf-catalog';
 export type { CatalogModel } from './hf-catalog';
 export { checkServices } from './health';
@@ -125,4 +134,5 @@ export type {
 } from './supervisor';
 export { Watchdog, assess } from './watchdog';
 export type { Finding, Probe, Remedy } from './watchdog';
-export { startOllama, startScanner } from './service-control';
+export { ensureOllama, startOllama, startScanner } from './service-control';
+export { findOllama, installOllama } from './ollama-install';

@@ -47,13 +47,31 @@ final class AppModel {
   var stepLog: [InstallStep: [String]] { run?.log ?? [:] }
   var stepDetail: InstallStep?
   var agentPanelOpen = false
-  var autonomy = Autonomy(rawValue: UserDefaults.standard.string(forKey: "autonomy") ?? "") ?? .careful {
+  /// A plan waiting for the user's go-ahead, with its review. Set before anything downloads.
+  var planReview: PendingReview?
+
+  struct PendingReview: Identifiable {
+    var id: String { model.id }
+    var model: CatalogModel
+    var plan: ModelPlan
+    var verdicts: [PlanVerdict]
+    var checking: Bool
+  }
+  var autonomy = Autonomy(rawValue: UserDefaults.standard.string(forKey: "autonomy") ?? "") ?? .balanced {
     didSet { UserDefaults.standard.set(autonomy.rawValue, forKey: "autonomy") }
   }
   private(set) var failure: InstallFailure?
   private(set) var installing: CatalogModel?
   /// A repair waiting for the user's yes or no.
-  private(set) var pendingRepair: (operation: RepairOperation, report: FailureReport)?
+  private(set) var pendingRepair: (operations: [RepairOperation], report: FailureReport)?
+  /// How long a repair question waits before it counts as no.
+  var approvalMinutes = max(1, UserDefaults.standard.integer(forKey: "approvalMinutes") == 0 ? 10 : UserDefaults.standard.integer(forKey: "approvalMinutes")) {
+    didSet { UserDefaults.standard.set(approvalMinutes, forKey: "approvalMinutes") }
+  }
+  /// Re-downloads over this many GB ask first (except in Hands-off).
+  var askAboveGB = UserDefaults.standard.integer(forKey: "askAboveGB") == 0 ? 10 : UserDefaults.standard.integer(forKey: "askAboveGB") {
+    didSet { UserDefaults.standard.set(askAboveGB, forKey: "askAboveGB") }
+  }
   private var repairAnswer: CheckedContinuation<Bool, Never>?
   /// Whether the repair agent (OpenRouter) is connected. The key itself never leaves the Keychain.
   let agentStore = AgentStore()
@@ -65,11 +83,28 @@ final class AppModel {
   var agentOn: Bool { agentKeys.contains(activeAgent.id) }
   var errorMessage: String?
   private(set) var workspace = WorkspaceStore.Snapshot()
-  private(set) var thinking = false
   private(set) var generating = false
 
   private let pipeline = InstallPipeline()
   private let store = ModelStore()
+  let tokenCounter = TokenCounter()
+  /// Token counters, refreshed whenever one changes.
+  private(set) var tokenCounts: [TokenCount] = []
+  private var countedParts: Set<String> = []
+  /// Tokens in the context on each session's last model call, for the indicator.
+  private(set) var contextUsed: [UUID: Int] = [:]
+  /// Sessions whose older turns were summarised: the next message carries the task and decisions again.
+  private var needsPin: Set<UUID> = []
+
+  /// How full a session's context is, once the engine has reported a model call.
+  func contextMeter(for sessionId: UUID) -> ContextMeter? {
+    guard let used = contextUsed[sessionId] else { return nil }
+    return ContextMeter(used: used, context: active?.config.context ?? ModelPlanner.preferredContext)
+  }
+  private var turnReportedUsage = false
+  /// What the last check of each installed model found, and the progress of checks still running.
+  private(set) var integrity: [String: Integrity] = [:]
+  private(set) var verifying: [String: Double] = [:]
   private let workspaceStore = WorkspaceStore()
   private var runtime: LlamaRuntime?
   private var installTask: Task<Bool, Never>?
@@ -85,6 +120,8 @@ final class AppModel {
       resumable = runStore.unfinished(installed: Set(installed.map(\.id)))
       refreshAgents()
       workspace = try workspaceStore.load()
+      // No round is running at launch: a goal left active by a quit or crash waits for the user to resume it.
+      for index in workspace.sessions.indices { workspace.sessions[index].goal?.pause() }
     } catch {
       errorMessage = String(describing: error)
     }
@@ -186,6 +223,114 @@ final class AppModel {
 
   private func persist() throws { try workspaceStore.save(workspace) }
 
+  // MARK: Goals
+
+  /// Starts a chat in the project that works toward an objective in rounds, with the chosen model, else the loaded
+  /// one, else the first installed one.
+  func startGoal(
+    _ objective: String, in project: UUID, with chosen: InstalledModel? = nil, maxRounds: Int = Goal.defaultMaxRounds
+  ) {
+    guard let model = chosen ?? active ?? installed.first else {
+      errorMessage = "Install a model first."
+      return
+    }
+    startSession(in: project, with: model)
+    guard case .session(let id) = route else { return }
+    startGoal(objective, inSession: id, maxRounds: maxRounds)
+  }
+
+  /// Gives a session a goal and starts its first round.
+  func startGoal(_ objective: String, inSession id: UUID, maxRounds: Int = Goal.defaultMaxRounds) {
+    guard !generating, let index = workspace.sessions.firstIndex(where: { $0.id == id }) else { return }
+    let goal = Goal(objective: objective, maxRounds: maxRounds)
+    guard !goal.objective.isEmpty else { return }
+    workspace.sessions[index].goal = goal
+    nextRound(in: id)
+  }
+
+  /// Pauses the goal. A round in progress is stopped, like the Stop button.
+  func pauseGoal(in id: UUID) {
+    guard let index = workspace.sessions.firstIndex(where: { $0.id == id }) else { return }
+    workspace.sessions[index].goal?.pause()
+    do { try persist() } catch { errorMessage = String(describing: error) }
+    if streamingSession == id { stopAgent() }
+  }
+
+  /// Starts the next round of a paused or blocked goal, with more rounds when it ran out.
+  func resumeGoal(in id: UUID, extraRounds: Int = 0) {
+    guard !generating, let index = workspace.sessions.firstIndex(where: { $0.id == id }),
+          workspace.sessions[index].goal?.resume(extraRounds: extraRounds) == true else { return }
+    nextRound(in: id)
+  }
+
+  func clearGoal(in id: UUID) {
+    guard streamingSession != id, let index = workspace.sessions.firstIndex(where: { $0.id == id }) else { return }
+    workspace.sessions[index].goal = nil
+    do { try persist() } catch { errorMessage = String(describing: error) }
+  }
+
+  private func nextRound(in id: UUID) {
+    guard let index = workspace.sessions.firstIndex(where: { $0.id == id }),
+          let prompt = workspace.sessions[index].goal?.startRound(),
+          let round = workspace.sessions[index].goal?.roundsStarted else {
+      do { try persist() } catch { errorMessage = String(describing: error) }
+      return
+    }
+    send(prompt, in: id, goalRound: round)
+  }
+
+  /// Files the turn changed with edits that went through.
+  private var editedFiles: Int {
+    Set(transcript.steps.filter {
+      $0.kind == .tool && ["edit", "write", "patch", "multiedit"].contains($0.tool) && $0.status == .done
+    }.map(\.text)).count
+  }
+
+  // MARK: Repository overview
+
+  /// What each project folder holds, scanned once when its page opens.
+  private(set) var repoSummaries: [UUID: RepoSummary] = [:]
+  /// Projects whose folder did not answer in time, usually because macOS is asking the user for access.
+  private(set) var repoScanBlocked: Set<UUID> = []
+  private var scanning: Set<UUID> = []
+
+  func scanRepo(_ project: UUID, force: Bool = false) {
+    guard let folder = self.project(project)?.folder, force || repoSummaries[project] == nil,
+          scanning.insert(project).inserted else { return }
+    repoScanBlocked.remove(project)
+    Task {
+      let summary = await Task.detached(priority: .utility) { RepoScan.scan(URL(fileURLWithPath: folder)) }.value
+      if let summary { repoSummaries[project] = summary } else { repoScanBlocked.insert(project) }
+      scanning.remove(project)
+    }
+  }
+
+  // MARK: Tokens
+
+  /// The supervising agent, with its replies counted as cloud usage.
+  private func supervisor() -> AgentAssistant {
+    var assistant = AgentAssistant(profile: activeAgent)
+    let model = activeAgent.model, name = "\(activeAgent.name) · \(activeAgent.model)"
+    assistant.onUsage = { usage in
+      Task { @MainActor in self.countTokens(usage, model: model, name: name, location: .cloud) }
+    }
+    return assistant
+  }
+
+  func countTokens(_ usage: TokenUsage?, model: String, name: String, location: ModelLocation) {
+    do { try tokenCounter.record(usage, model: model, name: name, location: location) }
+    catch { errorMessage = "The token counter could not be saved: \(error)" }
+    tokenCounts = tokenCounter.all()
+  }
+
+  func resetTokens(_ count: TokenCount) {
+    do { try tokenCounter.reset(model: count.model, location: count.location) }
+    catch { errorMessage = String(describing: error) }
+    tokenCounts = tokenCounter.all()
+  }
+
+  func loadTokenCounts() { tokenCounts = tokenCounter.all() }
+
   // MARK: Models
 
   func option(_ model: CatalogModel) -> ModelOption {
@@ -200,6 +345,44 @@ final class AppModel {
   }
 
   var allOptions: [ModelOption] { catalog?.models.map(option) ?? [] }
+
+  func catalogModel(_ id: String) -> CatalogModel? { catalog?.model(id) }
+
+  /// Install entry point for the UI: an installed model loads at once; a new one shows its plan and review first.
+  func requestInstall(_ model: CatalogModel) {
+    guard !installed.contains(where: { $0.id == model.id }), let profile,
+          case .compatible(let plan) = ModelPlanner.plan(model, for: profile, limits: InstallPipeline.supported) else {
+      select(model)
+      return
+    }
+    let onBattery = PowerState.onBattery()
+    let rules = PlanReview.rules(plan, profile: profile, onBattery: onBattery)
+    planReview = PendingReview(model: model, plan: plan, verdicts: [rules], checking: agentOn)
+    guard agentOn else { return }
+    let input = PlanReviewInput(model: model.name, plan: plan, profile: profile, onBattery: onBattery, task: nil)
+    let ids = (catalog?.models ?? []).filter { option($0).plan != nil }.map(\.id)
+    let assistant = AgentAssistant(profile: activeAgent)
+    Task {
+      let raw = try? await assistant.reviewPlan(input, allowedModelIds: ids)
+      guard planReview?.id == model.id else { return }
+      let agent = raw.flatMap { PlanReview.parseAgent($0, allowedModelIds: Set(ids)) }
+      planReview?.verdicts = PlanReview.combine(rules: rules, agent: agent)
+      planReview?.checking = false
+    }
+  }
+
+  func confirmReview() {
+    guard let review = planReview else { return }
+    planReview = nil
+    select(review.model)
+  }
+
+  func cancelReview() { planReview = nil }
+
+  func reviewInstead(_ model: CatalogModel) {
+    planReview = nil
+    requestInstall(model)
+  }
 
   /// Installs the model if needed, then loads it. One install or load at a time.
   @discardableResult
@@ -224,9 +407,14 @@ final class AppModel {
           runtime = try await pipeline.load(done, update: report)
           active = done
         } else {
-          let runner = RepairRunner(assistant: agentOn ? AgentAssistant(profile: activeAgent) : nil, autonomy: autonomy) { operation, failure in
-            await self.askToRepair(operation, failure)
+          var runner = RepairRunner(
+            assistant: agentOn ? supervisor() : nil, autonomy: autonomy,
+            approvalTimeout: .seconds(approvalMinutes * 60)
+          ) { operation, failure in
+            await self.askToRepair([operation], failure)
           }
+          runner.approveBatch = { operations, failure in await self.askToRepair(operations, failure) }
+          runner.askAboveBytes = UInt64(askAboveGB) * MemoryBudget.gib
           let (done, runtime) = try await runner.install(model, update: report)
           self.runtime = runtime
           installed = try store.list()
@@ -245,6 +433,14 @@ final class AppModel {
       } catch {
         failure = InstallFailure(step: update?.step ?? .load, message: String(describing: error), cause: error, logTail: nil)
         update = nil
+      }
+      // An installed model that fails to load may have a damaged file: check it, so the message can say so.
+      if !fresh, var shown = failure, let done = installed.first(where: { $0.id == model.id }),
+         let result = try? await FileIntegrityCheck(store: store).verify(done) {
+        integrity[done.id] = result
+        shown.message += result == .intact
+          ? " The model file was checked and is intact." : " " + result.message(for: done)
+        failure = shown
       }
       if fresh, var record = run {
         record.failure = failure?.message
@@ -364,10 +560,10 @@ final class AppModel {
   }
 
   /// Shows the question in the bar. If the runner stops waiting (timeout), the question is taken down as a no.
-  private func askToRepair(_ operation: RepairOperation, _ report: FailureReport) async -> Bool {
+  private func askToRepair(_ operations: [RepairOperation], _ report: FailureReport) async -> Bool {
     await withTaskCancellationHandler {
       await withCheckedContinuation { continuation in
-        pendingRepair = (operation, report)
+        pendingRepair = (operations, report)
         repairAnswer = continuation
       }
     } onCancel: {
@@ -384,6 +580,36 @@ final class AppModel {
   func dismissFailure() { failure = nil }
 
   func dismissUpdate() { update = nil }
+
+  /// Re-hashes an installed model's file and records whether it is intact.
+  func verify(_ model: InstalledModel) {
+    guard verifying[model.id] == nil else { return }
+    verifying[model.id] = 0
+    integrity[model.id] = nil
+    let id = model.id
+    Task {
+      do {
+        let result = try await FileIntegrityCheck(store: store).verify(model) { fraction in
+          Task { @MainActor in if self.verifying[id] != nil { self.verifying[id] = fraction } }
+        }
+        integrity[id] = result
+      } catch {
+        errorMessage = "\(model.name) could not be checked: \(error)"
+      }
+      verifying[id] = nil
+    }
+  }
+
+  /// Removes a damaged model and installs it again from the catalog.
+  func reinstall(_ model: InstalledModel) {
+    guard let entry = catalog?.model(model.id) else {
+      errorMessage = "\(model.name) is no longer in the catalog, so it cannot be reinstalled. Remove it instead."
+      return
+    }
+    remove(model)
+    integrity[model.id] = nil
+    select(entry)
+  }
 
   func remove(_ model: InstalledModel) {
     if active?.id == model.id {
@@ -427,7 +653,7 @@ final class AppModel {
       var source = "Read by fixed rules."
       if agentOn {
         do {
-          needs = try await AgentAssistant(profile: activeAgent).needs(for: task)
+          needs = try await supervisor().needs(for: task)
           source = "Read by \(activeAgent.name)."
         } catch {
           source = "The agent's answer could not be used, so fixed rules read it."
@@ -451,45 +677,48 @@ final class AppModel {
 
   // MARK: Agent
 
-  /// One thing the agent did or asked to do, kept for the activity view.
-  struct ActivityItem: Identifiable, Equatable {
-    var id: String
-    var tool: String
-    var detail: String
-    var status: String
-    var output: String
-    var date = Date()
-  }
-
-  private(set) var activity: [ActivityItem] = []
+  /// The turn in progress: every step the agent took, shown as it happens and saved with the answer.
+  private(set) var transcript = Transcript()
+  /// When the turn in progress started, for its clock.
+  private(set) var turnStarted: Date?
+  /// The question shown to the user now. Others asked meanwhile wait in `queuedPermissions`.
   private(set) var pendingPermission: AgentEvent.Permission?
+  private var queuedPermissions: [AgentEvent.Permission] = []
+  /// Questions already reviewed, so one that arrives by the event stream and by the poll is checked once.
+  private var reviewedPermissions: Set<String> = []
   let securityLog = SecurityLog()
   private(set) var securityEntries: [SecurityEntry] = []
-  var activityOpen = false
   private var agent: AgentServer?
   private var eventTask: Task<Void, Never>?
   private var streamingSession: UUID?
   private var agentConnected = false
   private var loggedRefusals: Set<String> = []
-  private var parts: [(id: String, messageID: String, text: String)] = []
-  private var roles: [String: String] = [:]
+  /// Errors and stops the app adds under the answer.
+  private var notes = ""
+  /// The file of the latest edit, exactly as the model wrote it, for the policy check. Never the
+  /// redacted text shown on screen: that would hide a path outside the project.
+  private var lastEditPath: String?
+  /// Why the turn in progress failed, if it did, so a goal round can say so.
+  private var turnFailure: String?
 
   /// Sends a task in a session. The agent harness runs it in the project's folder with the session's model.
-  func send(_ text: String, in sessionId: UUID) {
+  func send(_ text: String, in sessionId: UUID, goalRound: Int? = nil) {
     guard !generating, let index = workspace.sessions.firstIndex(where: { $0.id == sessionId }) else { return }
     let session = workspace.sessions[index]
     guard let folder = project(session.projectId)?.folder else {
       errorMessage = "This project has no folder. Open a folder to let the agent work."
       return
     }
-    workspace.sessions[index].messages.append(ChatMessage(role: .user, content: text))
+    workspace.sessions[index].messages.append(ChatMessage(role: .user, content: text, goalRound: goalRound))
     workspace.sessions[index].messages.append(ChatMessage(role: .assistant, content: ""))
     generating = true
-    thinking = true
     streamingSession = sessionId
-    parts = []
-    roles = [:]
-    activity = []
+    transcript = Transcript()
+    turnStarted = Date()
+    notes = ""
+    lastEditPath = nil
+    queuedPermissions = []
+    reviewedPermissions = []
     Task {
       do {
         // Load the session's model, or reload it if its engine has died since the last message.
@@ -507,27 +736,37 @@ final class AppModel {
         }
         // Wait for the event stream, so no question from the agent is missed.
         for _ in 0..<100 where !agentConnected { try await Task.sleep(nanoseconds: 50_000_000) }
-        try await server.client.prompt(session: agentId!, text: text, model: session.modelId)
+        var outgoing = text
+        if needsPin.remove(sessionId) != nil,
+           let pinned = PinnedContext.from(userMessages: session.messages.filter { $0.role == .user }.map(\.content) + [text]) {
+          outgoing = pinned.preamble() + "\n\n" + text
+        }
+        try await server.client.prompt(session: agentId!, text: outgoing, model: session.modelId)
         try await watchForQuestions(server)
       } catch {
         append("\(error)", to: sessionId)
+        turnFailure = String(describing: error)
         finishTurn()
       }
     }
   }
 
-  /// A backstop for the event stream: while a turn runs, look for a pending question every two seconds.
-  /// A turn is capped at 30 minutes.
+  /// A backstop for the event stream: while a turn runs, look for questions every two seconds. They go
+  /// through the same review as streamed ones. A turn is capped at 30 minutes.
   private func watchForQuestions(_ server: AgentServer) async throws {
     for _ in 0..<900 where generating {
       try await Task.sleep(nanoseconds: 2_000_000_000)
-      if pendingPermission == nil, let first = try await server.client.pendingPermissions().first {
-        pendingPermission = first
-      }
+      // A failed poll is not fatal: the event stream is the primary path, and a dead harness ends it.
+      guard let pending = try? await server.client.pendingPermissions() else { continue }
+      for permission in pending where generating { review(permission) }
     }
   }
 
   func stopAgent() {
+    // Stopping a goal round pauses the goal, so the next round does not start on its own.
+    if let id = streamingSession, let index = workspace.sessions.firstIndex(where: { $0.id == id }) {
+      workspace.sessions[index].goal?.pause()
+    }
     guard generating, let id = streamingSession,
           let agentId = workspace.sessions.first(where: { $0.id == id })?.agentSession, let agent else { return }
     Task { try? await agent.client.abort(session: agentId) }
@@ -536,13 +775,15 @@ final class AppModel {
   /// Answers the agent's question about a command or edit. Anything but a yes is a no.
   func answerPermission(allow: Bool) {
     guard let permission = pendingPermission, let agent else { return }
-    pendingPermission = nil
+    dismiss(permission.id)
     // Check again at the moment of approval: by now the file the agent means to edit is known.
     if allow, case .block(let rule, _) = verdict(for: permission, final: true) {
       block(permission, rule: rule, agent: agent)
       return
     }
     record(permission.tool, permission.detail, allow ? .allowed : .deniedByUser, rule: "")
+    // The step's clock starts now: the time spent waiting for the user is not the command's.
+    if allow { transcript.approved(callID: permission.callID) }
     Task {
       do { try await agent.client.reply(permission: permission.id, allow: allow) }
       catch { errorMessage = String(describing: error) }
@@ -566,15 +807,24 @@ final class AppModel {
     }
     if permission.tool == "bash" { return ToolPolicy.evaluate(tool: "bash", detail: permission.detail, folder: folder) }
     guard ["edit", "write", "patch", "multiedit"].contains(permission.tool) else { return .allow }
-    let editing = ["edit", "write", "patch", "multiedit"]
-    guard let path = activity.last(where: { editing.contains($0.tool) && !$0.detail.isEmpty })?.detail else {
+    guard let path = lastEditPath else {
       return final ? .block(rule: "unknown-target", reason: "The file to edit could not be determined.") : nil
     }
     return ToolPolicy.evaluate(tool: "edit", detail: path, folder: folder)
   }
 
+  /// A question is answered or gone: show the next one waiting, if any.
+  private func dismiss(_ id: String) {
+    queuedPermissions.removeAll { $0.id == id }
+    if pendingPermission?.id == id {
+      pendingPermission = queuedPermissions.isEmpty ? nil : queuedPermissions.removeFirst()
+    }
+  }
+
   /// A new question from the agent: refuse it at once if a rule forbids it, otherwise ask the user.
+  /// Every question comes through here exactly once, whether it arrived by the stream or the poll.
   private func review(_ permission: AgentEvent.Permission) {
+    guard reviewedPermissions.insert(permission.id).inserted else { return }
     // Our check of every call first (J3): paths, sizes, command rules. A refusal tells the model why.
     if let agent {
       guard let folder = streamingFolder else {
@@ -587,24 +837,29 @@ final class AppModel {
       }
       // Reads that passed the check run without asking the user.
       if ToolCallCheck.readOnly.contains(permission.tool) {
+        transcript.approved(callID: permission.callID)
         Task { try? await agent.client.reply(permission: permission.id, allow: true) }
         return
       }
     }
     if case .block(let rule, _)? = verdict(for: permission, final: false), let agent {
       block(permission, rule: rule, agent: agent)
-    } else {
+    } else if pendingPermission == nil {
       pendingPermission = permission
+    } else {
+      queuedPermissions.append(permission)
     }
   }
 
   private func block(_ permission: AgentEvent.Permission, rule: String, agent: AgentServer, message: String? = nil) {
-    pendingPermission = nil
+    // Only this question is answered; another one shown to the user stays.
+    dismiss(permission.id)
     record(permission.tool, permission.detail, .blocked, rule: rule)
-    activity.append(ActivityItem(
-      id: "blocked-\(permission.id)", tool: permission.tool, detail: permission.detail,
-      status: "blocked: \(rule)", output: ""))
     let feedback = message ?? "Refused by AGENTGATE (\(rule)). Do not retry the same call; choose another way that stays inside the project."
+    transcript.refuse(
+      id: "blocked-\(permission.id)", tool: permission.tool, detail: displayed(permission.detail),
+      reason: "Blocked by the rule \(rule). The agent was told: \(feedback)", callID: permission.callID)
+    showTranscript()
     Task { try? await agent.client.reply(permission: permission.id, allow: false, message: feedback) }
   }
 
@@ -637,7 +892,7 @@ final class AppModel {
     agentConnected = false
     let server = try await AgentServer.start(
       folder: folder, engineURL: runtime.baseURL, engineKey: runtime.apiKey, model: runtime.alias,
-      // The harness's own instructions and tools take about 12K tokens; it must know the model's real context.
+      // The harness must know the model's real context to size its own compaction.
       context: active?.config.context ?? ModelPlanner.preferredContext)
     agent = server
     eventTask = Task { [weak self] in
@@ -659,56 +914,93 @@ final class AppModel {
   }
 
   private func handle(_ event: AgentEvent) {
+    transcript.apply(event, clean: displayed)
     switch event {
-    case .message(let id, let role): roles[id] = role
-    case .text(let id, let message, let text):
-      if let i = parts.firstIndex(where: { $0.id == id }) { parts[i].text = text } else { parts.append((id, message, text)) }
-      showAnswer()
-    case .textDelta(let id, let message, let delta):
-      if let i = parts.firstIndex(where: { $0.id == id }) { parts[i].text += delta } else { parts.append((id, message, delta)) }
-      showAnswer()
     case .tool(let tool):
-      let item = ActivityItem(id: tool.id, tool: tool.name, detail: tool.detail, status: tool.status, output: tool.output)
-      if let i = activity.firstIndex(where: { $0.id == tool.id }) { activity[i] = item } else { activity.append(item) }
+      if ["edit", "write", "patch", "multiedit"].contains(tool.name), !tool.detail.isEmpty { lastEditPath = tool.detail }
       if tool.status == "completed", ToolPolicy.looksLikeInjection(tool.output) { stopForInjection(tool) }
-      // The harness refuses some requests by itself (outside the project, web fetches). Log those too.
-      let lowered = tool.output.lowercased()
-      if tool.status == "error", ["denied", "rejected", "not allowed", "permission"].contains(where: lowered.contains),
+      // The harness refuses some requests by itself (outside the project, web fetches). Log those too,
+      // but not its echo of an answer already logged here ("rejected permission": our refusal or the user's no).
+      let error = tool.error ?? ""
+      let lowered = (tool.output + " " + error).lowercased()
+      if tool.status == "error", !error.contains("rejected permission"),
+         ["denied", "rejected", "not allowed", "permission"].contains(where: lowered.contains),
          loggedRefusals.insert(tool.id).inserted {
         record(tool.name, tool.detail, .blocked, rule: "harness-refused")
       }
     case .permission(let permission): review(permission)
+    case .usage(let partID, let usage):
+      guard countedParts.insert(partID).inserted, let id = streamingSession,
+            let session = workspace.sessions.first(where: { $0.id == id }) else { break }
+      turnReportedUsage = true
+      countTokens(usage, model: session.modelId, name: session.modelName, location: .local)
+      if let usage { contextUsed[id] = usage.prompt + usage.generated }
+    case .compacted(let partID):
+      guard countedParts.insert(partID).inserted, let id = streamingSession else { break }
+      // Visible to the user, and the task and decisions go again with the next message.
+      needsPin.insert(id)
+      append("\n\n_Older turns were summarised to fit the context. The task and decisions are kept and sent again._\n\n", to: id)
+    case .permissionReplied(let id): dismiss(id)
     case .connected: agentConnected = true
-    case .busy: thinking = true
     case .idle: finishTurn()
     case .failed(let message):
       if let id = streamingSession { append("\n\nError: \(message)", to: id) }
+      turnFailure = message
       finishTurn()
+    default: break
     }
+    showTranscript()
   }
 
-  /// The answer is every assistant text part so far; the user's own text echoes back and is skipped.
-  private func showAnswer() {
+  /// Text from a tool as it is shown and saved: keys hidden, the project folder written as ".". Other
+  /// paths stay: a path outside the project is exactly what the user needs to see.
+  private func displayed(_ text: String) -> String {
+    guard let folder = streamingFolder else { return Redaction.secrets(text) }
+    return Redaction.secrets(text.replacingOccurrences(of: folder.path, with: "."))
+  }
+
+  /// Puts the turn so far into the session's last message: the steps, and the answer text.
+  private func showTranscript(usage: TurnUsage? = nil) {
     guard let id = streamingSession, let index = workspace.sessions.firstIndex(where: { $0.id == id }),
           let last = workspace.sessions[index].messages.indices.last else { return }
-    let text = parts.filter { roles[$0.messageID] == "assistant" }.map(\.text).joined(separator: "\n\n")
-    guard !text.isEmpty else { return }
-    thinking = false
-    workspace.sessions[index].messages[last].content = text
+    let steps = transcript.steps
+    workspace.sessions[index].messages[last].steps = steps
+    workspace.sessions[index].messages[last].content = transcript.answer + notes
+    if let usage { workspace.sessions[index].messages[last].usage = usage }
   }
 
   private func finishTurn() {
     guard generating else { return }
+    // A turn whose replies carried no usage at all is noted as unreported, never guessed.
+    if !turnReportedUsage, let id = streamingSession, let session = workspace.sessions.first(where: { $0.id == id }) {
+      countTokens(nil, model: session.modelId, name: session.modelName, location: .local)
+    }
+    turnReportedUsage = false
+    transcript.finish(seconds: turnStarted.map { Date().timeIntervalSince($0) } ?? 0)
+    showTranscript(usage: transcript.usage)
+    let finished = streamingSession
+    var continueGoal = false
+    if let id = finished, let index = workspace.sessions.firstIndex(where: { $0.id == id }),
+       workspace.sessions[index].goal?.phase == .active {
+      if let turnFailure {
+        workspace.sessions[index].goal?.failRound(turnFailure)
+      } else {
+        workspace.sessions[index].goal?.finishRound(answer: transcript.answer, edits: editedFiles)
+      }
+      continueGoal = workspace.sessions[index].goal?.canStartRound == true
+    }
+    turnFailure = nil
     generating = false
-    thinking = false
     pendingPermission = nil
+    queuedPermissions = []
     streamingSession = nil
     do { try persist() } catch { errorMessage = String(describing: error) }
+    if continueGoal, let finished { nextRound(in: finished) }
   }
 
   private func append(_ text: String, to sessionId: UUID) {
-    guard let index = workspace.sessions.firstIndex(where: { $0.id == sessionId }),
-          let last = workspace.sessions[index].messages.indices.last else { return }
-    workspace.sessions[index].messages[last].content += text
+    guard sessionId == streamingSession else { return }
+    notes += text
+    showTranscript()
   }
 }
