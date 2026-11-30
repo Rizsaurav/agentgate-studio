@@ -62,7 +62,7 @@ import Testing
     #expect(throws: CostLimitReached.session(limit: 0.04)) { try guardian.allowRequest() }
   }
 
-  @Test func noLimitsAndUnpricedRepliesNeverBlock() throws {
+  @Test func withoutLimitsAnUnpricedReplyIsOnlyCounted() throws {
     let (l, dir) = ledger()
     defer { try? FileManager.default.removeItem(at: dir) }
     let guardian = CostGuard(limits: CloudLimits(perTurn: -1, perSession: .nan, perDay: 0), ledger: l)
@@ -70,6 +70,38 @@ import Testing
     guardian.record(cost: 5)
     try guardian.allowRequest()
     #expect(guardian.unpricedReplies == 1)
+  }
+
+  @Test func withALimitAnUnpricedReplyStopsTheNextRequestUntilTheUserSavesLimitsAgain() throws {
+    let (l, dir) = ledger()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let guardian = CostGuard(limits: CloudLimits(perDay: 1), ledger: l)
+    try guardian.allowRequest()
+    guardian.record(cost: nil)
+    #expect(throws: CostLimitReached.costUnknown) { try guardian.allowRequest() }
+    #expect(CostLimitReached.costUnknown.description.contains("cannot be checked"))
+    guardian.setLimits(CloudLimits(perDay: 1))
+    try guardian.allowRequest()
+  }
+
+  @Test func aDayTotalThatCannotBeSavedStopsTheNextRequest() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("spend-ro-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer {
+      try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir.path)
+      try? FileManager.default.removeItem(at: dir)
+    }
+    // A folder the ledger cannot write into.
+    try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: dir.path)
+    let guardian = CostGuard(limits: CloudLimits(perDay: 5), ledger: SpendLedger(file: dir.appendingPathComponent("spend.json")))
+    guardian.record(cost: 0.01)
+    #expect(guardian.lastSaveError != nil)
+    do {
+      try guardian.allowRequest()
+      Issue.record("expected the unsaved day total to stop the request")
+    } catch let reached as CostLimitReached {
+      guard case .notSaved = reached else { Issue.record("expected notSaved, got \(reached)"); return }
+    }
   }
 
   @Test func limitsAreSavedCleaned() throws {

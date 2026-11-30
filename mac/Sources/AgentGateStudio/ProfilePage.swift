@@ -214,6 +214,14 @@ private struct CloudLimitsSection: View {
             }
           }
           .font(.system(size: 12))
+          if let why = app.costGuard.lastSaveError {
+            Text("Today's spend could not be saved (\(why)). Cloud requests stop while a day limit is set.")
+              .font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.danger)
+          }
+          if app.costGuard.unpricedReplies > 0, app.cloudLimits != CloudLimits() {
+            Text("A reply came back without a cost, so limits can't be checked. Save the limits again to continue.")
+              .font(.system(size: 12)).foregroundStyle(Theme.danger)
+          }
           if let limit = app.cloudLimits.perDay, app.spentToday >= limit {
             Text("Today's limit is reached. Nothing more is sent to cloud models until tomorrow.")
               .font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.danger)

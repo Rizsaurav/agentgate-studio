@@ -22,6 +22,10 @@ public struct CloudLimits: Codable, Sendable, Equatable {
 /// Why a cloud request was not sent.
 public enum CostLimitReached: Error, Sendable, Equatable, CustomStringConvertible {
   case turn(limit: Double), session(limit: Double), day(limit: Double)
+  /// A reply came back without a cost while limits are set, so the limits cannot be checked.
+  case costUnknown
+  /// Today's spend could not be saved, so the day limit could be lost on restart.
+  case notSaved(String)
 
   public var description: String {
     switch self {
@@ -31,6 +35,10 @@ public enum CostLimitReached: Error, Sendable, Equatable, CustomStringConvertibl
       "Stopped: this session has reached its limit of \(Spend.format(limit)). Raise it on Profile or restart the app."
     case .day(let limit):
       "Stopped: today's cloud spend has reached its limit of \(Spend.format(limit)). Nothing more is sent until tomorrow, or raise it on Profile."
+    case .costUnknown:
+      "Stopped: the provider did not report what the last reply cost, so your spending limits cannot be checked. Use a provider that reports cost (OpenRouter does), or save your limits again on Profile to continue."
+    case .notSaved(let why):
+      "Stopped: today's cloud spend could not be saved (\(why)), so the day limit cannot be enforced. Free some disk space or check the app's folder, then try again."
     }
   }
 }
@@ -87,6 +95,10 @@ public final class CostGuard: @unchecked Sendable {
   /// The most one reply has cost so far: the guess for what the next one may cost.
   private var largestReply = 0.0
   private var unpriced = 0
+  /// Set when a reply had no cost while a limit was on. Limits fail closed until the user saves them again.
+  private var costUnknown = false
+  /// Why the last write of today's spend failed, if it did.
+  private var saveError: String?
 
   public init(limits: CloudLimits, ledger: SpendLedger = SpendLedger(), now: @escaping @Sendable () -> Date = Date.init) {
     self.limits = limits.cleaned
@@ -94,7 +106,18 @@ public final class CostGuard: @unchecked Sendable {
     self.now = now
   }
 
-  public func setLimits(_ limits: CloudLimits) { lock.withLock { self.limits = limits.cleaned } }
+  /// Saving limits again is the user's go-ahead after a reply without a cost.
+  public func setLimits(_ limits: CloudLimits) {
+    lock.withLock {
+      self.limits = limits.cleaned
+      costUnknown = false
+    }
+  }
+
+  private var anyLimit: Bool { limits.perTurn != nil || limits.perSession != nil || limits.perDay != nil }
+
+  /// Why today's spend could not be saved, for the Profile page.
+  public var lastSaveError: String? { lock.withLock { saveError } }
   public func beginTurn() { lock.withLock { turn = 0 } }
 
   public var spentThisTurn: Double { lock.withLock { turn } }
@@ -107,6 +130,9 @@ public final class CostGuard: @unchecked Sendable {
   public func allowRequest() throws {
     let today = ledger.spent(on: now())
     try lock.withLock {
+      // Fail closed: with a limit on, an unmeasurable cost or an unsaved day total stops the next request.
+      if anyLimit, costUnknown { throw CostLimitReached.costUnknown }
+      if limits.perDay != nil, let saveError { throw CostLimitReached.notSaved(saveError) }
       let next = largestReply
       if let day = limits.perDay, today >= day || today + next > day { throw CostLimitReached.day(limit: day) }
       if let max = limits.perSession, session >= max || session + next > max {
@@ -119,7 +145,10 @@ public final class CostGuard: @unchecked Sendable {
   /// Records one reply's provider-reported cost. Nil means the provider did not say.
   public func record(cost: Double?) {
     guard let cost, cost.isFinite, cost >= 0 else {
-      lock.withLock { unpriced += 1 }
+      lock.withLock {
+        unpriced += 1
+        if anyLimit { costUnknown = true }
+      }
       return
     }
     lock.withLock {
@@ -127,7 +156,12 @@ public final class CostGuard: @unchecked Sendable {
       session += cost
       largestReply = max(largestReply, cost)
     }
-    try? ledger.add(cost, on: now())
+    do {
+      try ledger.add(cost, on: now())
+      lock.withLock { saveError = nil }
+    } catch {
+      lock.withLock { saveError = error.localizedDescription }
+    }
   }
 }
 
