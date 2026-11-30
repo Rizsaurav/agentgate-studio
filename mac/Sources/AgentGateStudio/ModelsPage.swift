@@ -308,15 +308,11 @@ private struct CloudOffers: View {
               Text("\(offer.priceLabel) · \(offer.context / 1024)K context").font(.system(size: 11)).foregroundStyle(Theme.muted)
             }
             Spacer()
-            if app.chosenCloud == offer {
-              StatusPill(text: "Chosen", tone: .ok)
-            } else {
-              Button("Choose") { app.chooseCloud(offer) }.controlSize(.small)
-                .accessibilityLabel("Choose \(offer.name), \(offer.priceLabel)")
-            }
           }
+          .accessibilityElement(children: .combine)
         }
-        Text("Nothing is sent to a cloud model unless you choose one.").font(.system(size: 11)).foregroundStyle(Theme.muted)
+        Text("For comparison only: sessions still run on local models, and nothing is sent to a cloud model.")
+          .font(.system(size: 11)).foregroundStyle(Theme.muted)
       }
     }
   }

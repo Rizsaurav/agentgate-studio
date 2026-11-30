@@ -68,7 +68,9 @@ public enum CloudCatalog {
     var request = URLRequest(url: openRouterModels, timeoutInterval: 15)
     request.httpMethod = "GET"
     let (data, response) = try await session.data(for: request)
-    guard (response as? HTTPURLResponse)?.statusCode == 200 else { return [] }
+    guard let status = (response as? HTTPURLResponse)?.statusCode, status == 200 else {
+      throw URLError(.badServerResponse)
+    }
     return parseOpenRouter(data)
   }
 }
