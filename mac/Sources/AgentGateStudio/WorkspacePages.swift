@@ -89,16 +89,6 @@ private struct SetupCard: View {
   }
 }
 
-/// Puts the icon after the title, like "Create project ↗".
-struct TrailingIcon: LabelStyle {
-  func makeBody(configuration: Configuration) -> some View {
-    HStack(spacing: 10) {
-      configuration.title
-      configuration.icon.font(.system(size: 12))
-    }
-  }
-}
-
 private struct ProjectListRow: View {
   let project: Project
   let sessions: Int

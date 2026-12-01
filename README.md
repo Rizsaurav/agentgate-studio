@@ -10,7 +10,7 @@ Pick a model, click Install, open a folder, and ask. The model runs on your Mac,
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-000000?logo=apple&logoColor=white)
 ![Apple Silicon](https://img.shields.io/badge/Apple%20Silicon-native-8A63D2)
 ![llama.cpp](https://img.shields.io/badge/engine-llama.cpp-4B5563)
-![Tests](https://img.shields.io/badge/Swift%20tests-245-2EA44F)
+![Tests](https://img.shields.io/badge/Swift%20tests-212-2EA44F)
 
 <img src="docs/images/agent-run.gif" alt="The agent finds a bug in cart.py, asks before editing, recovers from a failed command and proves the fix with the tests" width="900">
 
@@ -395,7 +395,7 @@ What made the difference:
 
 ## Quality
 
-- **245 Swift tests** across 44 suites (17 of them live, run with `AGENTGATE_LIVE=1`): the planner, goal rounds, the repo scan, downloads (resume, stalls, checksums), the install matrix, repair policy, every rule in the gate, the sandbox profile, and the transcript, including recorded approval events.
+- **212 Swift tests** across 38 suites (17 of them live, run with `AGENTGATE_LIVE=1`): the planner, goal rounds, the repo scan, downloads (resume, stalls, checksums), the install matrix, repair policy, every rule in the gate, the sandbox profile, and the transcript, including recorded approval events.
 - **Recorded fixtures.** The transcript tests replay real event streams recorded from the harness, so a harness update that changes its events fails a test instead of the app.
 - **Live tests on demand.** `AGENTGATE_LIVE=1 swift test` downloads a real model, loads it, chats, and starts the real harness behind its password.
 - **CI on every pull request:** the Mac app's build and tests on macOS, typecheck, lint, unit tests and production build for the web app, security evaluations, a Docker smoke test, and browser end-to-end tests.
@@ -421,7 +421,7 @@ Keys live in the macOS Keychain, are checked once with their provider, and are n
 mac/                     The native app (this README)
   Sources/AgentGateCore/   Model layer: planner, installer, engine, harness, gate, transcript, goals, repo scan
   Sources/AgentGateStudio/ Views and controllers (SwiftUI)
-  Tests/AgentGateCoreTests/ 245 tests, recorded harness fixtures
+  Tests/AgentGateCoreTests/ 212 tests, recorded harness fixtures
   scripts/                 build_app.sh, pinned runtime fetchers, catalog builder
 apps/web/                The web app (Next.js): RAG over project documents, prompt-injection scanner, evaluations
 packages/controller/     The web app's controller: runs, documents, protection pipeline, SQLite
