@@ -4,7 +4,7 @@
 
 # Build stage: has the compiler that better-sqlite3 needs when no prebuilt binary matches.
 # Base images are pinned by digest (same bytes for everyone); Dependabot proposes updates.
-FROM node:24-bookworm-slim@sha256:c86ecead9e55a5210ac1727de38a4ca840bf03dcaf34dc9749addbf383b1920c AS build
+FROM node:26-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c AS build
 RUN apt-get update \
  && apt-get install -y --no-install-recommends python3 make g++ \
  && rm -rf /var/lib/apt/lists/*
@@ -31,7 +31,7 @@ CMD ["npm", "run", "eval"]
 
 # Application: the standalone server and its traced dependencies only. No compiler, no dev tools,
 # no evaluation suite.
-FROM node:24-bookworm-slim@sha256:c86ecead9e55a5210ac1727de38a4ca840bf03dcaf34dc9749addbf383b1920c
+FROM node:26-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     AGENTGATE_DATA_DIR=/data \
