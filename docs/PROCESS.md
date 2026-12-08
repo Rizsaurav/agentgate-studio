@@ -1,6 +1,4 @@
-# How we work
-
-This mirrors how product teams run a sprint. Use it as written; change it by pull request.
+# Process
 
 ## Work items
 

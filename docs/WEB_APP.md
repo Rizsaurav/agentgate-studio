@@ -1,6 +1,6 @@
 # Web app
 
-The native Mac app is described in the [README](../README.md). This page covers the cross-platform web app: a local web app for running Pi agent sessions on Ollama or cloud models, with shared project context, reference RAG, and enforced security checks. Phase 1 is in progress; see the [implementation plan](IMPLEMENTATION_PLAN.md) for status and limits, the [architecture](ARCHITECTURE.md), and the [Phase 1 specification](phase1.md).
+The native Mac app is described in the [README](../README.md). This page covers the cross-platform web app: a local web app for running Pi agent sessions on Ollama or cloud models, with shared project context, reference RAG, and enforced security checks. See the [architecture](ARCHITECTURE.md), and [phase 1](phases/1-web-app/README.md) for how it was built.
 
 ## Run it
 
@@ -133,7 +133,7 @@ Nothing about you or your work, by default: with local models the app, its datab
 
 ```sh
 npm run check        # typecheck, lint, format, unit/integration tests, production build
-npm run test:e2e     # Chrome end-to-end; see docs/IMPLEMENTATION_PLAN.md for the live-service variables
+npm run test:e2e     # Chrome end-to-end
 ```
 
 `npm run eval` runs the Promptfoo suite (needs the scanner); `npm run eval:weak` runs the deliberately weak demonstration, which must fail. Both are also on the Evaluations page, which shows each run's false-positive rate (benign cases wrongly blocked) next to its detection rate (injections caught), from the cases tagged `metadata.measures` in `evals/tests/cases.yaml`.
