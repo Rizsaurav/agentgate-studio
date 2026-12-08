@@ -2,7 +2,7 @@
 
 **Status:** done, 4 to 5 November.
 
-With a model running, the next job was the coding agent itself, and making sure it can't damage the machine.
+With a model running, this phase added the coding agent itself and ensured it cannot damage the machine.
 
 ## What we built
 
@@ -15,6 +15,6 @@ With a model running, the next job was the coding agent itself, and making sure 
 
 ## Since then
 
-Project memory and per-turn traces were also added in this phase. The app never ended up using them, so they were removed in [phase 7](../7-cleanup/README.md).
+Project memory and per-turn traces were also added in this phase. The app did not use them, so they were removed in [phase 7](../7-cleanup/README.md).
 
 **Where:** [docs/mac/engine.md](../../mac/engine.md), [docs/mac/safety.md](../../mac/safety.md), [docs/mac/ci.md](../../mac/ci.md).

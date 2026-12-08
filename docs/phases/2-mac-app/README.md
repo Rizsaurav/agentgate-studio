@@ -2,7 +2,7 @@
 
 **Status:** done, 4 November.
 
-Setting up a local model was the hardest part for users, so we moved to a native Mac app that does it for them.
+Setting up a local model was the most difficult step for users, so the project moved to a native Mac app that performs it for them.
 
 ## What we built
 
