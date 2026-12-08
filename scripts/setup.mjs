@@ -73,7 +73,7 @@ if (existsSync(python) && has(python, ['-c', 'import llm_guard'])) {
 ) {
   if (run('sh', ['scanner/setup.sh']))
     console.log(
-      '  Installed. Its model downloads on first start (about 700 MB).',
+      '  Installed. Its models download on first start (about 1.5 GB).',
     );
   else problems.push('The scanner install failed; see the messages above.');
 } else

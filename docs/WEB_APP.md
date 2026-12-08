@@ -12,7 +12,7 @@ Needs Docker Desktop (or Docker Engine with Compose). On macOS install [Ollama](
 
 ```sh
 cp .env.example .env          # optional: add OPENROUTER_API_KEY to turn on the assistant
-docker compose up --build     # first run downloads the scanner model (about 700 MB)
+docker compose up --build     # first run downloads the scanner and retrieval models (about 1.5 GB)
 ```
 
 Open http://localhost:3000, go to Models, and install the model it recommends. Stop with `docker compose down` (your data stays in a volume; `down -v` deletes it). To run Ollama in a container as well (CPU only on macOS and Windows): set `AGENTGATE_OLLAMA_URL=http://ollama:11434` in `.env` and use `docker compose --profile ollama up --build`. Only port 3000 is published, on `127.0.0.1`.
@@ -30,7 +30,7 @@ Open http://localhost:3000, go to Models, and install the model it recommends. S
           reservations:
             devices: [{ driver: nvidia, count: all, capabilities: [gpu] }]
   ```
-- **Data:** projects, sessions and settings live in the `data` volume, the scanner model in `model-cache`, Ollama models in `ollama`. `docker compose down` keeps them. **`docker compose down -v` deletes all three**: your projects are gone and the scanner model (about 700 MB) and any Ollama models are downloaded again on the next start.
+- **Data:** projects, sessions and settings live in the `data` volume, the scanner model in `model-cache`, Ollama models in `ollama`. `docker compose down` keeps them. **`docker compose down -v` deletes all three**: your projects are gone and the scanner and retrieval models (about 1.5 GB) and any Ollama models are downloaded again on the next start.
 - **Base images** are pinned by digest in `Dockerfile` and `scanner/Dockerfile`, so every build starts from the same bytes. Dependabot opens a pull request when a new digest is published for the same tag. To update by hand: `docker buildx imagetools inspect node:24-bookworm-slim` and copy the `Digest:` line into the `FROM` line.
 - **CI:** the `compose-smoke` job builds both images on every pull request, starts the stack, checks that only `127.0.0.1:3000` is published, and runs the required evaluation suite inside the app container against the scanner container.
 
@@ -38,13 +38,13 @@ Open http://localhost:3000, go to Models, and install the model it recommends. S
 
 ### 2. From source
 
-Requirements: Node.js 24 (`nvm use`) and npm. The setup script installs the rest after asking.
+Requirements: Node.js 24 (from nvm or nodejs.org). Everything else is installed after asking.
 
 ```sh
-npm ci
-npm run setup    # installs Ollama (Homebrew on macOS) and the security scanner if missing
-npm start        # starts the scanner and the app (and Ollama if you already have local models), then opens the Models page
+./start          # switches to Node 24 with nvm, installs packages, sets up Ollama and the scanner, starts, opens the app
 ```
+
+`./start --yes` accepts every install prompt. The same steps one at a time: `nvm use`, `npm ci`, `npm run setup` (installs Ollama with Homebrew on macOS and the security scanner if missing), `npm start` (starts the scanner and the app, and Ollama if you already have local models, then opens the Models page).
 
 - **macOS:** the setup installs Ollama with Homebrew.
 - **Linux:** install Ollama with its [Linux installer](https://ollama.com/download/linux) first; the setup then installs the scanner (needs `python3.11` with `venv`, or [uv](https://docs.astral.sh/uv/), which fetches Python itself). `npm start` opens the browser with `xdg-open` when there is one.
@@ -71,7 +71,7 @@ For the native Mac app, see the [README](../README.md). The Electron shell wraps
 | Tasks say "Blocked ... scanner-unavailable" | The scanner is not running. `npm start` or `docker compose up` starts it; the first start downloads its model. |
 | No models in the picker                     | Add an API key on Models, or install a local model there (that starts Ollama).                                 |
 | Port 3000 is in use                         | `PORT=3100 npm start`, or `PORT=3100 docker compose up`.                                                       |
-| The first start takes minutes               | The scanner downloads its model once (about 700 MB). Later starts take seconds.                                |
+| The first start takes minutes               | The scanner downloads its models once (about 1.5 GB). Later starts take seconds.                               |
 | `npm run setup` cannot install the scanner  | It needs Python 3.11 with `venv`, or `uv`. Install one, then run `npm run setup` again.                        |
 | Docker on Linux cannot reach Ollama         | Host Ollama listens on 127.0.0.1 only: run `OLLAMA_HOST=0.0.0.0 ollama serve`, or use the `ollama` profile.    |
 | Docker: models never appear                 | Ollama must run on your computer (`ollama serve`) or use the `ollama` profile above.                           |

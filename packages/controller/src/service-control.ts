@@ -89,7 +89,7 @@ export async function startScanner(options: {
     cwd: options.root,
     env: { AGENTGATE_SCANNER_PORT: new URL(options.url).port },
   });
-  // The first start downloads a model (about 700 MB), so a slow start is not a failure.
+  // The first start downloads the scanner and retrieval models (about 1.5 GB), so a slow start is not a failure.
   return (await waitUntil(`${options.url}/health`, 30))
     ? 'The scanner started.'
     : 'The scanner was launched and is still loading its model; this can take minutes on the first start.';

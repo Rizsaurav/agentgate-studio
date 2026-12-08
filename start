@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# One command from a fresh clone to the running web app:
+#   ./start            switch to Node 24, install packages, set up Ollama and the scanner (asks first), start
+#   ./start --yes      accept every setup prompt
+# Other flags go to `npm start` (--rebuild, --no-open). Ctrl+C stops what it started.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+setup_args=()
+start_args=()
+for arg in "$@"; do
+  if [ "$arg" = "--yes" ]; then setup_args+=(--yes); else start_args+=("$arg"); fi
+done
+
+say() { printf '[agentgate] %s\n' "$1"; }
+node_major() { node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0; }
+
+# 1. Node 24, from nvm when the default node is another version.
+if [ "$(node_major)" != "24" ]; then
+  export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
+  if [ -s "$NVM_DIR/nvm.sh" ]; then
+    # shellcheck disable=SC1091
+    . "$NVM_DIR/nvm.sh"
+    nvm use >/dev/null 2>&1 || nvm install
+    nvm use >/dev/null
+  fi
+fi
+if [ "$(node_major)" != "24" ]; then
+  say "This app needs Node.js 24. Install it from https://nodejs.org or with nvm (https://github.com/nvm-sh/nvm), then run ./start again."
+  exit 1
+fi
+
+# 2. Packages, when missing or older than the lockfile.
+if [ ! -f node_modules/.package-lock.json ] || [ package-lock.json -nt node_modules/.package-lock.json ]; then
+  say "Installing packages…"
+  npm ci
+fi
+
+# 3. Ollama and the scanner: skips what is installed, asks before installing anything.
+npm run --silent setup -- "${setup_args[@]+"${setup_args[@]}"}"
+
+# 4. The scanner, the app and the browser.
+exec npm start -- "${start_args[@]+"${start_args[@]}"}"
