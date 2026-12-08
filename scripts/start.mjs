@@ -98,7 +98,7 @@ if (await up(`${scannerUrl}/health`)) {
   say('The security scanner is already running.');
 } else if (existsSync(python)) {
   say(
-    'Starting the security scanner (the first start downloads its model, about 700 MB)…',
+    'Starting the security scanner (the first start downloads its models, about 1.5 GB)…',
   );
   launch('Scanner', python, ['scanner/server.py'], {
     AGENTGATE_SCANNER_PORT: String(scannerPort),

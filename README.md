@@ -2,113 +2,115 @@
 
 # AGENTGATE Studio
 
-**A private coding agent that lives on your Mac.**<br>
-Pick a model, click Install, open a folder, and ask. The model runs on your Mac, the agent works inside an OS sandbox, and every command and edit passes a gate before it runs.
+### A private, sandboxed coding agent that runs entirely on your Mac.
+
+Select a model, install it in one click, open a project, and work with an agent whose every command and edit is checked before it runs.
 
 [![CI](https://github.com/Rizsaurav/agentgate-studio/actions/workflows/verify.yml/badge.svg)](https://github.com/Rizsaurav/agentgate-studio/actions/workflows/verify.yml)
+[![E2E](https://github.com/Rizsaurav/agentgate-studio/actions/workflows/e2e.yml/badge.svg)](https://github.com/Rizsaurav/agentgate-studio/actions/workflows/e2e.yml)
 ![Swift 6](https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white)
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-000000?logo=apple&logoColor=white)
-![Apple Silicon](https://img.shields.io/badge/Apple%20Silicon-native-8A63D2)
-![llama.cpp](https://img.shields.io/badge/engine-llama.cpp-4B5563)
-![Tests](https://img.shields.io/badge/Swift%20tests-245-2EA44F)
+![Apple Silicon](https://img.shields.io/badge/Apple%20Silicon-native-1D4ED8)
+![llama.cpp](https://img.shields.io/badge/engine-llama.cpp%20b11765-374151)
+![Tests](https://img.shields.io/badge/Swift%20tests-212-2EA44F)
+
+[Overview](#overview) · [Capabilities](#capabilities) · [Quick start](#quick-start) · [Architecture](#architecture) · [Security model](#security-model) · [Performance](#performance) · [Documentation](#documentation) · [Team](#team)
+
+<br>
 
 <img src="docs/images/agent-run.gif" alt="The agent finds a bug in cart.py, asks before editing, recovers from a failed command and proves the fix with the tests" width="900">
 
-<sub>A real recording, sped up. Qwen3 4B on a MacBook Air (M5, 24 GB) reads the code, asks before it edits, recovers when <code>python</code> is missing, and proves the fix with the tests. 44 s end to end, and nothing left the Mac.</sub>
+<sub>Unedited recording, sped up. Qwen3 4B on a MacBook Air (Apple M5, 24 GB) reads the code, asks before editing, recovers when <code>python</code> is missing, and verifies the fix with the project's tests. 44 seconds end to end; no data left the machine.</sub>
 
 </div>
 
 ---
 
-## Why it exists
+## Overview
 
-Coding agents are useful and a little scary. Most send your code to someone else's servers, and the ones that run locally hand a language model a shell with your rights. Running a model locally has its own tax: which model fits this machine, which quantization, how much context, why the engine just ran out of memory.
+Coding agents raise two problems that most tools leave to the user.
 
-AGENTGATE Studio addresses both:
+**Privacy and control.** Cloud agents send source code to third-party servers, and local agents typically give a language model a shell with the user's full permissions.
 
-- **Local models feel like an app, not a project.** The app reads your Mac's memory and GPU limits, picks the quantization and context that fit, downloads with resume and checksums, loads the model, and proves it can answer and call tools before it says Ready.
-- **The agent is fenced, and you can see everything.** It runs inside a macOS Seatbelt sandbox, every tool call is checked by rules before you are asked, and the chat shows each command with its live output and exit code, each edit as a diff, and each refusal with the reason the model was given.
+**Setup cost.** Running a model locally means choosing a model that fits the hardware, a quantization, a context length and an inference engine, then diagnosing failures such as out-of-memory errors.
 
-## Highlights
+AGENTGATE Studio addresses both in a single native application:
 
-|                                        |                                                                                                                                                                                                                                                  |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Optimize a repo in rounds**          | Give the agent a goal, or press "Optimize this repo", and it keeps going: one small, verified change per round, until it reports the goal met, says it needs you, or stops itself after three rounds that change nothing.                        |
-| **One click to a working local model** | A pure, deterministic planner sizes the model to this Mac. An eight-step install (Hardware, Compatibility, Quantization, Download, Configure, Load, Test, Ready) is visible as it runs, survives a quit or crash, and resumes where it stopped.  |
-| **Agent orchestration you can watch**  | The app runs three processes, the model engine, the agent harness and itself, and turns the harness's event stream into a live transcript: reasoning, commands, output, diffs, approvals and refusals in the order they happened.                |
-| **A gate on every tool call**          | Four layers: call validation, policy rules, your approval, and the OS sandbox underneath. A refused call tells the model why, so it corrects itself instead of stopping.                                                                         |
-| **Fast on a laptop**                   | A lean agent configuration cut the prompt from 14.6K to 3.7K tokens: first answer in **4.5 s instead of 27.5 s** on a 4B model.                                                                                                                  |
-| **Installs that repair themselves**    | When a step fails, a supervising agent may propose fixes, but only from a fixed list of operations. Every proposal is checked, risky ones wait for you (no answer in 10 minutes, adjustable, counts as no), and everything goes to an audit log. |
-| **CI/CD in the same window**           | A project's GitHub Actions runs, jobs and steps are read live through `gh`, with the failure excerpt one click from "Fix with agent".                                                                                                            |
+- **Local models install like an application.** The app measures the Mac's memory and GPU limits, selects the quantization and context that fit, downloads with resume and SHA-256 verification, loads the model, and confirms it can answer and call tools before marking it ready.
+- **The agent operates inside fixed boundaries.** It runs in a macOS Seatbelt sandbox, every tool call is checked by deterministic rules before the user is asked, and every command, output, edit and refusal is visible in the conversation.
+
+> **Design principle.** Fixed, tested code decides everything that can affect the machine. Language models act only within limits that code sets, and the user approves anything with risk.
+
+## Capabilities
+
+| Capability                             | Description                                                                                                                                                                                                             |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **One-click local models**             | A deterministic planner sizes each model to the Mac. An eight-step install (Hardware, Compatibility, Quantization, Download, Configure, Load, Test, Ready) is visible as it runs and resumes after a quit or crash.     |
+| **Self-repairing installs**            | When a step fails, a supervising agent may propose fixes, restricted to a closed set of repair operations. Each proposal is validated, risky operations require approval, and every action is recorded in an audit log. |
+| **Four-layer gate on every tool call** | Call validation, policy rules, user approval and the OS sandbox. A refused call returns its reason to the model, which corrects itself rather than stopping.                                                            |
+| **Transparent agent orchestration**    | The app supervises the model engine and the agent harness, and renders the harness's event stream as a live transcript: reasoning, commands, output, diffs, approvals and refusals, in order.                           |
+| **Goals worked in rounds**             | "Optimize this repo", or any objective, runs as a series of verified rounds with hard stop conditions: a round cap, three rounds without change, or a failed round.                                                     |
+| **Integrated CI/CD**                   | GitHub Actions runs, jobs and steps are read live through `gh`, with failure excerpts and a direct path to "Fix with agent".                                                                                            |
+| **Fast on a laptop**                   | A lean harness configuration reduced the initial prompt from 14.6K to 3.7K tokens: first answer in **4.5 s instead of 27.5 s** on a 4B model.                                                                           |
 
 ## Screenshots
 
 <table>
 <tr>
-<td width="50%"><img src="docs/images/agent-approval.png" alt="The agent asks before editing cart.py, inline in the conversation"><br><sub><b>Ask before acting.</b> The question appears on the step it is about. Nothing runs until you answer.</sub></td>
-<td width="50%"><img src="docs/images/agent-self-correct.png" alt="An edit shown as a diff, then a failed command with exit code 127"><br><sub><b>Every step, as it happened.</b> The edit as a diff, then a command that failed with exit 127. The model reads the error and retries with <code>python3</code>.</sub></td>
+<td width="50%"><img src="docs/images/models.png" alt="Models page with a system check and Fast, Balanced and Smart picks for this Mac"><br><sub><b>Models sized to the machine.</b> A system check, then Fast, Balanced and Smart recommendations with quantization, context and size already chosen.</sub></td>
+<td width="50%"><img src="docs/images/agent-approval.png" alt="The agent asks before editing cart.py, inline in the conversation"><br><sub><b>Approval in context.</b> The question appears on the step it concerns. Nothing runs until the user answers.</sub></td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/images/models.png" alt="Models page with a system check and Fast, Balanced and Smart picks for this Mac"><br><sub><b>Models sized to this Mac.</b> A system check, then Fast, Balanced and Smart picks with the quantization, context and size already chosen.</sub></td>
-<td width="50%"><img src="docs/images/security.png" alt="Security page with the rule self-test and the agent activity log"><br><sub><b>Rules you can test.</b> A 28-case self-test of the rules, and a log of every request the agent made in the recording above, with its verdict.</sub></td>
+<td width="50%"><img src="docs/images/agent-self-correct.png" alt="An edit shown as a diff, then a failed command with exit code 127"><br><sub><b>Every step as it happened.</b> An edit shown as a diff, then a command that failed with exit code 127; the model reads the error and retries with <code>python3</code>.</sub></td>
+<td width="50%"><img src="docs/images/security.png" alt="Security page with the rule self-test and the agent activity log"><br><sub><b>Verifiable rules.</b> A 28-case self-test of the policy rules, and a log of every agent request with its verdict.</sub></td>
 </tr>
-</table>
-
-## Optimize a repo in rounds
-
-Open a project and AGENTGATE reads it first: languages, size, branch, last commit, and the command that checks it (`swift test`, `npm test`, `cargo test`, `go test ./...`, `pytest` and more). Press **Optimize this repo**, or type any objective and press **Goal**, and the agent works toward it in rounds.
-
-<div align="center">
-<img src="docs/images/goal-rounds.gif" alt="A goal runs three rounds on its own, adding one test per round, and completes" width="860">
-<br><sub>A real three-round goal, sped up: one new edge-case test per round. Rounds 2 and 3 start on their own, every edit and command still waits for approval, and the goal completes at round 3 of 8.</sub>
-</div>
-
-<table>
 <tr>
-<td width="50%"><img src="docs/images/repo-overview.png" alt="Project page with the repository overview: language bar, file and line counts, test command and last commit"><br><sub><b>The repo at a glance.</b> Languages, lines of code, uncommitted files, the check the agent will use, and one button to start.</sub></td>
-<td width="50%"><img src="docs/images/goal-complete.png" alt="A completed goal: a green round track, round 3 of 8, and the agent's summary"><br><sub><b>Every round is visible.</b> The track fills as rounds run; the banner shows the phase, the rounds used and the agent's own summary.</sub></td>
+<td width="50%"><img src="docs/images/repo-overview.png" alt="Project page with the repository overview"><br><sub><b>Repository overview.</b> Languages, size, uncommitted files, the detected test command and a single entry point for optimization.</sub></td>
+<td width="50%"><img src="docs/images/goal-complete.png" alt="A completed goal at round 3 of 8 with the agent's summary"><br><sub><b>Goal progress.</b> A round track, the current phase, rounds used and the agent's own summary.</sub></td>
 </tr>
 </table>
-
-How the rounds work:
-
-- **One objective per chat, saved with it.** A goal survives a restart. Its phase is always one of four: active, paused, blocked or complete.
-- **The app drives the rounds, not the model.** When a turn ends, the app reads the last line of the answer: `GOAL COMPLETE`, `GOAL BLOCKED` or `GOAL CONTINUE`. Any model that can follow an instruction can run a goal; no special tools are needed.
-- **It stops on its own.** A round cap (8 by default, up to 50), three rounds in a row with no file changed, a failed round, or Stop all end the run, and the banner says why. Pausing stops the round in progress.
-- **The workspace is the authority.** Each round tells the model to trust the current files and tool results, not what earlier rounds claimed.
-
-The design follows the goal service and round driver of [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (MIT), rebuilt in Swift for this app: one durable goal, rounds started only when the agent is idle, a hard round cap, and a stop after repeated rounds without progress.
 
 ## Quick start
 
-Needs an Apple Silicon Mac with macOS 14 or later and the Swift 6 toolchain (Xcode 16 or later).
+### Native Mac app
+
+**Requirements:** Apple Silicon Mac, macOS 14 or later, Swift 6 toolchain (Xcode 16 or later).
 
 ```sh
-git clone https://github.com/Rizsaurav/agentgate-studio && cd agentgate-studio/mac
-./scripts/build_app.sh                 # fetches pinned, checksum-verified llama.cpp and OpenCode, builds the app
+git clone https://github.com/Rizsaurav/agentgate-studio
+cd agentgate-studio/mac
+./scripts/build_app.sh               # fetches pinned, checksum-verified llama.cpp and OpenCode, then builds
 open "dist/AGENTGATE Studio.app"
 ```
 
-Then, inside the app:
+Within the app:
 
-1. **Models**: press Install on the pick marked for this Mac. Watch the eight steps; the model is tested before it is offered.
-2. **Workspace**: open a project folder (a git repository works best).
-3. **Ask**: "The tests fail. Find the bug, fix it, and run the tests." Approve or deny each command and edit as it comes.
+1. **Models.** Select Install on the recommendation for this Mac and follow the eight steps. The model is tested before it is offered.
+2. **Workspace.** Open a project folder; a git repository works best.
+3. **Ask.** For example: _"The tests fail. Find the bug, fix it, and run the tests."_ Approve or deny each command and edit as it arrives.
 
-The build is ad-hoc signed for your own Mac. A signed and notarized DMG is on the [roadmap](#roadmap).
+The build is ad-hoc signed for local use; on first launch, right-click the app and choose **Open**.
 
-## How it works
+### Companion web app
 
-### Architecture
+A cross-platform web app with agent sessions on Ollama or cloud models, grounded retrieval over project documents, an LLM Guard prompt-injection scanner that fails closed, and Promptfoo security evaluations.
 
-The app is the orchestrator. It owns the model engine and the agent harness as child processes, talks to both over loopback HTTP with a fresh secret per launch, and decides every tool call itself.
+```sh
+./start          # installs dependencies, sets up Ollama and the scanner (asks first), then starts
+```
+
+Docker and source instructions are in [docs/WEB_APP.md](docs/WEB_APP.md).
+
+## Architecture
+
+The application is the orchestrator. It owns the model engine and the agent harness as child processes, communicates with both over loopback HTTP using a fresh secret per launch, and decides every tool call itself.
 
 ```mermaid
 flowchart LR
   subgraph App["AGENTGATE Studio (SwiftUI)"]
     direction TB
     V["Views<br/>Session, Models, Security, CI/CD"]
-    C["AppModel<br/>orchestrator, @Observable"]
+    C["AppModel<br/>controller, @Observable"]
     G["Gate<br/>ToolCallCheck, ToolPolicy"]
     T["Transcript<br/>event stream to visible steps"]
     V <--> C
@@ -136,6 +138,68 @@ flowchart LR
   C -.->|resumable, SHA-256 verified| HF
 ```
 
+### Model-View-Controller
+
+`AgentGateCore` is the Model: a library with no UI imports, in which every rule and algorithm is a plain value type tested directly. The `AgentGateStudio` target holds the SwiftUI Views and two observable Controllers, `AppModel` and `CIModel`.
+
+```mermaid
+classDiagram
+  direction LR
+  class AppModel {
+    <<Controller>>
+    +Route route
+    +Transcript transcript
+    +send(text, session)
+    +answerPermission(allow)
+    +requestInstall(model)
+  }
+  class CIModel {
+    <<Controller>>
+    +WorkflowRun[] runs
+    +refresh()
+  }
+  class SessionPage { <<View>> }
+  class ModelsPage { <<View>> }
+  class SecurityPage { <<View>> }
+  class CIPanel { <<View>> }
+  class ModelPlanner {
+    <<Model>>
+    +plan(model, profile, limits) Compatibility
+  }
+  class RepairRunner {
+    <<Model>>
+    +install(model)
+  }
+  class InstallPipeline {
+    <<Model>>
+    +install(model, limits) LlamaRuntime
+  }
+  class AgentServer {
+    <<Model>>
+    +start(folder, engine)
+  }
+  class ToolPolicy {
+    <<Model>>
+    +evaluate(tool, detail, folder) Verdict
+  }
+  class Goal {
+    <<Model>>
+    +startRound() String
+    +finishRound(answer, edits)
+  }
+
+  SessionPage --> AppModel
+  ModelsPage --> AppModel
+  SecurityPage --> AppModel
+  CIPanel --> CIModel
+  AppModel --> ModelPlanner
+  AppModel --> RepairRunner
+  RepairRunner --> InstallPipeline
+  AppModel --> AgentServer
+  AppModel --> ToolPolicy
+  AppModel --> Goal
+```
+
 ### One tool call, end to end
 
 ```mermaid
@@ -144,20 +208,18 @@ sequenceDiagram
   participant M as Local model
   participant H as Harness (sandboxed)
   participant A as AppModel
-  participant U as You
+  participant U as User
   M->>H: tool call: edit cart.py
   H->>A: permission.asked (tool, path, callID)
-  A->>A: ToolCallCheck: inside the project? sane sizes? known tool?
-  A->>A: ToolPolicy: sudo, disk tools, uploads, secrets, paths outside the folder
+  A->>A: ToolCallCheck: inside the project? valid arguments? known tool?
+  A->>A: ToolPolicy: escalation, disk tools, uploads, secrets, outside paths
   alt a rule blocks it
     A-->>H: deny, with a reason written for the model
-    H-->>M: "Refused: ... use a path inside the project"
   else a read that passed the checks
-    A-->>H: allow, without asking you
+    A-->>H: allow without prompting
   else a command or an edit
-    A->>U: the question, on the step it is about
+    A->>U: the question, on the step it concerns
     U->>A: Allow once
-    A->>A: check again: the file is known now
     A-->>H: allow
     H->>H: runs it inside the OS sandbox
   end
@@ -165,29 +227,13 @@ sequenceDiagram
   A-->>U: the step updates in place
 ```
 
-### Defense in depth
+### Fitting a model to the machine
 
-No single layer is trusted on its own. Each catches what the others cannot see.
+The planner is a pure function, `plan(model, for: profile) -> Compatibility`: the same catalog entry and the same Mac always produce the same plan, so it is unit-tested without a GPU.
 
-| Layer                                    | Where                | What it stops                                                                                                                                                                                                           |
-| ---------------------------------------- | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **1. Call validation** (`ToolCallCheck`) | Before anything else | Unknown tools, malformed or oversized arguments, NUL bytes, paths and globs that leave the project. Reads that pass run without bothering you.                                                                          |
-| **2. Policy rules** (`ToolPolicy`)       | Commands and edits   | Privilege escalation, disk and process tools, remote shells, `eval`-style execution, uploads, secrets such as `.ssh`, `.aws` and `.pem`, writes outside the project.                                                    |
-| **3. Your approval**                     | Commands and edits   | Every command and edit waits for you, on its own step, in plain words ("Change cart.py in the project"). Nothing runs until you answer, and an edit is checked again at the moment you approve, when its file is known. |
-| **4. OS sandbox** (`AgentSandbox`)       | The kernel           | Every process the harness starts may write only to the project, its own state and temp folders, and cannot read key folders, whatever the first three layers missed.                                                    |
-| **Prompt-injection stop**                | Tool output          | A tool result that reads like instructions to the model stops the turn and says why.                                                                                                                                    |
-
-Every decision lands in a private security log (mode 0600, redacted, no file contents). These checks reduce risk; they do not guarantee protection from every attack.
-
-### How a model is fitted to your Mac
-
-The planner is a pure function, `plan(model, for: profile) -> Compatibility`: the same catalog entry and the same Mac always give the same plan, so it is unit-tested without a GPU.
-
-1. **Budget.** `min(RAM - system reserve, GPU working-set limit) - 1.5 GB` for the harness. The system reserve grows with the Mac (3.5 GB below 12 GB, 8 GB from 40 GB up). A 24 GB M5 gets 16.3 GB.
-2. **Memory per candidate.** `weights + KV cache + overhead`, where the KV cache is `2 x layers x kv_heads x head_dim x context x bytes per element`. The cache is q8_0 (1.0625 bytes) unless the head size is not a multiple of 32, in which case llama.cpp needs f16 and the plan pays for it.
-3. **Choice.** The best quantization that fits at a 16K context wins (8K if nothing fits at 16K), then the context grows to 32K if that still fits. The plan must also leave 2 GB of disk free, and it says why in plain words: _"Q8_0 with a 32K context: the best quality that fits the 16.3 GB this Mac has for a model."_
-
-The context the planner chose also sizes the agent: room for the reply, a compaction reserve, recent turns kept verbatim, and a cap on any single tool result (`ContextBudget`).
+1. **Budget.** `min(RAM - system reserve, GPU working-set limit) - harness reserve`. The system reserve scales with the machine; a 24 GB M5 receives 16.3 GB for a model.
+2. **Memory per candidate.** `weights + KV cache + overhead`, where the KV cache is `2 x layers x kv_heads x head_dim x context x bytes per element`.
+3. **Selection.** The highest-quality quantization that fits at a 16K context is chosen (8K if none fits), and the context grows to 32K when memory allows. Each plan states its reason in plain language.
 
 ### State machines
 
@@ -220,231 +266,120 @@ stateDiagram-v2
 </td>
 <td width="50%">
 
-**One agent step**
+**Goal rounds**
 
 ```mermaid
 stateDiagram-v2
-  [*] --> Pending: model calls a tool
-  Pending --> Refused: a rule blocks it
-  Pending --> Waiting: needs your answer
-  Pending --> Running: read that passed
-  Waiting --> Running: Allow once
-  Waiting --> Refused: Deny
-  Running --> Done: exit 0
-  Running --> Failed: non-zero exit
-  Running --> Failed: turn stopped
-  Done --> [*]
-  Failed --> [*]
-  Refused --> [*]: the model is told why
+  [*] --> Active: Optimize, or Goal
+  Active --> Active: GOAL CONTINUE, rounds left
+  Active --> Complete: GOAL COMPLETE
+  Active --> Blocked: GOAL BLOCKED
+  Active --> Blocked: 3 rounds without change
+  Active --> Blocked: round failed or cap reached
+  Active --> Paused: Pause or Stop
+  Paused --> Active: Resume
+  Blocked --> Active: add rounds
+  Complete --> [*]
 ```
 
 </td>
 </tr>
 </table>
 
-**A goal**
+## Security model
 
-```mermaid
-stateDiagram-v2
-  [*] --> Active: Optimize this repo, or Goal
-  Active --> Active: round ends, GOAL CONTINUE, rounds left
-  Active --> Complete: GOAL COMPLETE
-  Active --> Blocked: GOAL BLOCKED
-  Active --> Blocked: 3 rounds with no change
-  Active --> Blocked: round failed or cap reached
-  Active --> Paused: Pause or Stop
-  Paused --> Active: Resume
-  Blocked --> Active: Try again, or add rounds
-  Complete --> [*]
-```
+No single layer is trusted alone; each catches what the others cannot see.
 
-### Structure
+| Layer                                    | Scope              | What it prevents                                                                                                                                                     |
+| ---------------------------------------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **1. Call validation** (`ToolCallCheck`) | Every call         | Unknown tools, malformed or oversized arguments, NUL bytes, and paths or globs that leave the project.                                                               |
+| **2. Policy rules** (`ToolPolicy`)       | Commands and edits | Privilege escalation, disk and process tools, remote shells, `eval`-style execution, uploads, secrets such as `.ssh`, `.aws` and `.pem`, writes outside the project. |
+| **3. User approval**                     | Commands and edits | Each command and edit waits for an explicit answer on its own step, and an edit is checked again at the moment of approval.                                          |
+| **4. OS sandbox** (`AgentSandbox`)       | Kernel             | Every process the harness starts may write only to the project, its own state and temporary folders, and cannot read credential folders.                             |
+| **Prompt-injection stop**                | Tool output        | A tool result that reads as instructions to the model stops the turn and explains why.                                                                               |
 
-The Mac app follows Model, View, Controller. `AgentGateCore` is the model layer: no UI imports, every rule and algorithm in plain value types, tested directly. The `AgentGateStudio` target holds the SwiftUI views and two observable controllers.
+Every decision is written to a private, redacted security log. These controls reduce risk; they do not guarantee protection against every attack.
 
-```mermaid
-classDiagram
-  direction LR
-  class AppModel {
-    <<Controller>>
-    +Route route
-    +Transcript transcript
-    +Permission pendingPermission
-    +send(text, session)
-    +answerPermission(allow)
-    +requestInstall(model)
-    -review(permission)
-  }
-  class CIModel {
-    <<Controller>>
-    +WorkflowRun[] runs
-    +refresh()
-  }
-  class SessionPage {
-    <<View>>
-  }
-  class StepCard {
-    <<View>>
-  }
-  class ModelsPage {
-    <<View>>
-  }
-  class SecurityPage {
-    <<View>>
-  }
-  class CIPanel {
-    <<View>>
-  }
-  class ModelPlanner {
-    <<Model>>
-    +plan(model, profile, limits) Compatibility
-  }
-  class RepairRunner {
-    <<Model>>
-    +install(model)
-  }
-  class InstallPipeline {
-    <<Model>>
-    +install(model, limits) LlamaRuntime
-  }
-  class LlamaRuntime {
-    <<Model>>
-    +start()
-    +stop()
-  }
-  class AgentServer {
-    <<Model>>
-    +start(folder, engine)
-    +AgentClient client
-  }
-  class AgentSandbox {
-    <<Model>>
-    +profile(writable) String
-  }
-  class Transcript {
-    <<Model>>
-    +apply(event)
-    +AgentStep[] steps
-  }
-  class ToolCallCheck {
-    <<Model>>
-    +check(call, folder) Rejection
-  }
-  class ToolPolicy {
-    <<Model>>
-    +evaluate(tool, detail, folder) Verdict
-  }
-  class WorkspaceStore {
-    <<Model>>
-    +load() Snapshot
-    +save(snapshot)
-  }
-  class SecurityLog {
-    <<Model>>
-    +append(entry)
-    +entries() SecurityEntry[]
-  }
-  class Goal {
-    <<Model>>
-    +Phase phase
-    +startRound() String
-    +finishRound(answer, edits)
-    +pause()
-    +resume(extraRounds) Bool
-  }
-  class RepoScan {
-    <<Model>>
-    +scan(folder) RepoSummary
-  }
+**Data that leaves the Mac.** By default, only model downloads. Everything else is enabled or approved by the user.
 
-  SessionPage --> AppModel
-  StepCard --> AppModel
-  ModelsPage --> AppModel
-  SecurityPage --> AppModel
-  CIPanel --> CIModel
-  AppModel --> ModelPlanner
-  AppModel --> RepairRunner
-  RepairRunner --> InstallPipeline
-  InstallPipeline --> LlamaRuntime
-  AppModel --> AgentServer
-  AgentServer --> AgentSandbox
-  AppModel --> Transcript
-  AppModel --> ToolCallCheck
-  AppModel --> ToolPolicy
-  AppModel --> WorkspaceStore
-  AppModel --> SecurityLog
-  AppModel --> Goal
-  AppModel --> RepoScan
-```
+| Action                                   | Data sent                                                                                 | Destination                                 |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------- |
+| Install a model                          | A request for the model file                                                              | Hugging Face                                |
+| Chat with the agent                      | None from the app; approved commands may use the network, and uploads are blocked by rule | Whatever an approved command contacts       |
+| Enable the supervising agent             | A failure report with keys and private paths removed, plus any web searches it performs   | The chosen provider (OpenRouter by default) |
+| Allow a repair to switch download source | A request for the model file                                                              | hf-mirror.com                               |
+| Open a project's CI/CD tab               | Requests for that repository's workflow runs, using the local `gh` login                  | GitHub                                      |
+
+Provider keys are stored in the macOS Keychain and are never displayed again or logged.
 
 ## Performance
 
 Measured on a MacBook Air (Apple M5, 24 GB) with Qwen3 4B Instruct, Q8_0, 32K context.
 
-| What                                                                 |        Before |            After |
-| -------------------------------------------------------------------- | ------------: | ---------------: |
-| Prompt the model reads before its first answer                       | 14,634 tokens | **3,735 tokens** |
-| Time to the first word of an answer                                  |        27.5 s |        **4.5 s** |
-| The bug-fix task in the recording above (5 steps, 1 self-correction) |               |       **43.9 s** |
+| Metric                                             |        Before |            After |
+| -------------------------------------------------- | ------------: | ---------------: |
+| Prompt read before the first answer                | 14,634 tokens | **3,735 tokens** |
+| Time to first token                                |        27.5 s |        **4.5 s** |
+| Recorded bug-fix task (5 steps, 1 self-correction) |               |       **43.9 s** |
 
-What made the difference:
-
-- **A lean agent.** The harness's general prompt and the tools this app never uses (sub-agents, to-do lists, web fetch) were about 11K tokens read before every first answer. The app replaces them with a short prompt of its own.
-- **No background work.** Language servers, formatters and per-step git snapshots are off.
-- **An engine tuned for one user.** Metal offload of every layer, flash attention, a q8_0 KV cache (half the memory of f16), and one slot, so the prompt prefix stays cached between the calls of a turn.
+The gains come from a lean agent prompt in place of about 11K tokens of unused harness tooling, no background language servers or per-step snapshots, and an engine tuned for a single user: full Metal offload, flash attention, a q8_0 KV cache and one slot so the prompt prefix stays cached within a turn.
 
 ## Quality
 
-- **245 Swift tests** across 44 suites (17 of them live, run with `AGENTGATE_LIVE=1`): the planner, goal rounds, the repo scan, downloads (resume, stalls, checksums), the install matrix, repair policy, every rule in the gate, the sandbox profile, and the transcript, including recorded approval events.
-- **Recorded fixtures.** The transcript tests replay real event streams recorded from the harness, so a harness update that changes its events fails a test instead of the app.
-- **Live tests on demand.** `AGENTGATE_LIVE=1 swift test` downloads a real model, loads it, chats, and starts the real harness behind its password.
-- **CI on every pull request:** the Mac app's build and tests on macOS, typecheck, lint, unit tests and production build for the web app, security evaluations, a Docker smoke test, and browser end-to-end tests.
-- **Pinned and verified dependencies.** llama.cpp `b11765` and OpenCode `v1.19.5` are fetched by tag and checked against SHA-256 before use.
-
-## What leaves your Mac
-
-By default, only model downloads. Everything else is something you turn on or approve.
-
-| When you                                          | What is sent                                                                                                                                              | To                                             |
-| ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| Install a model                                   | A request for the model file                                                                                                                              | Hugging Face                                   |
-| Chat with the agent                               | Nothing from the app: the model runs on this Mac. Commands you approve can use the network (a package install, for example); uploads are blocked by rule. | Whatever that command contacts                 |
-| Turn on the supervising agent for failed installs | A failure report with keys and private paths removed, plus any web searches it makes                                                                      | The provider you chose (OpenRouter by default) |
-| Let a repair switch the download source           | A request for the model file                                                                                                                              | hf-mirror.com                                  |
-| Open a project's CI/CD tab                        | Requests for that repository's workflow runs, with your `gh` login                                                                                        | GitHub                                         |
-
-Keys live in the macOS Keychain, are checked once with their provider, and are never shown again or logged.
+- **212 Swift tests in 38 suites** covering the planner, goal rounds, repository scan, downloads (resume, stalls, checksums), the install failure matrix, repair policy, every gate rule, the sandbox profile and the transcript.
+- **Fault injection.** A purpose-built HTTP server cuts, stalls and corrupts downloads on purpose; the [install test matrix](docs/INSTALL_TEST_MATRIX.md) maps every failure to its test.
+- **Recorded fixtures.** Transcript tests replay real harness event streams, so a harness update that changes its events fails a test rather than the app.
+- **Continuous integration** on every pull request: the Mac build and tests on macOS, web app type checking, linting, unit tests and production build, security evaluations, a Docker smoke test and browser end-to-end tests.
+- **Pinned dependencies.** llama.cpp `b11765` and OpenCode `v1.19.5` are fetched by tag and verified against SHA-256 before use.
 
 ## Repository layout
 
 ```text
-mac/                     The native app (this README)
-  Sources/AgentGateCore/   Model layer: planner, installer, engine, harness, gate, transcript, goals, repo scan
-  Sources/AgentGateStudio/ Views and controllers (SwiftUI)
-  Tests/AgentGateCoreTests/ 245 tests, recorded harness fixtures
-  scripts/                 build_app.sh, pinned runtime fetchers, catalog builder
-apps/web/                The web app (Next.js): RAG over project documents, prompt-injection scanner, evaluations
-packages/controller/     The web app's controller: runs, documents, protection pipeline, SQLite
-scanner/                 LLM Guard prompt-injection scanner (Python)
-evals/                   Promptfoo security evaluations
-desktop/                 Electron shell for the web app
-docs/                    Web app architecture and performance, process, install test matrix
+mac/                       Native Mac app
+  Sources/AgentGateCore/     Model: planner, installer, repair, engine, harness, gate, goals
+  Sources/AgentGateStudio/   Views and controllers (SwiftUI)
+  Tests/AgentGateCoreTests/  Swift Testing suites and recorded harness fixtures
+  scripts/                   build_app.sh, pinned runtime fetchers, catalog builder
+apps/web/                  Web app (Next.js)
+packages/controller/       Web app controller: runs, documents, retrieval, protection pipeline, SQLite
+scanner/                   LLM Guard prompt-injection scanner (Python)
+evals/                     Promptfoo security evaluations
+desktop/                   Electron shell for the web app
+docs/                      Status, project phases, topic guides, web app guide
+AGENTS.md                  Project context and engineering rules
 ```
 
-The repository also holds a cross-platform **web app**: agent sessions on Ollama or cloud models with shared project context, retrieval over reference documents, an LLM Guard scanner that fails closed, and Promptfoo evaluations in CI. How to run it with Docker or from source is in [docs/WEB_APP.md](docs/WEB_APP.md).
+## Documentation
+
+| Topic                     | Link                                                                                                                                                                                                                                                                                                            |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Project context and rules | [AGENTS.md](AGENTS.md)                                                                                                                                                                                                                                                                                          |
+| Current status            | [docs/status.md](docs/status.md)                                                                                                                                                                                                                                                                                |
+| Development phases        | [docs/phases](docs/phases/README.md)                                                                                                                                                                                                                                                                            |
+| Mac app internals         | [Layout](docs/mac/layout.md) · [Planning](docs/mac/planning.md) · [Install](docs/mac/install.md) · [Repair](docs/mac/repair.md) · [Engine](docs/mac/engine.md) · [Safety](docs/mac/safety.md) · [Goals](docs/mac/goals.md) · [CI](docs/mac/ci.md) · [Storage](docs/mac/storage.md) · [Build](docs/mac/build.md) |
+| Web app                   | [Guide](docs/WEB_APP.md) · [Architecture](docs/ARCHITECTURE.md) · [Performance](docs/PERFORMANCE.md)                                                                                                                                                                                                            |
+| Contributing              | [CONTRIBUTING.md](CONTRIBUTING.md) · [Process](docs/PROCESS.md)                                                                                                                                                                                                                                                 |
 
 ## Roadmap
 
 - [x] Local models sized per Mac, with a visible, resumable, self-repairing install
-- [x] Sandboxed agent with a four-layer gate and every step in the chat
+- [x] Sandboxed agent with a four-layer gate and every step visible in the conversation
 - [x] Lean harness: first answer in 4.5 s on a 4B model
-- [x] Goals: optimize a repository in rounds, with a repo overview on every project
+- [x] Goals: optimize a repository in rounds, with a repository overview on every project
 - [ ] Instant first answer: load the model at launch and keep the prompt cache on disk
 - [ ] Speculative decoding with a small draft model
 - [ ] A native Swift agent loop in place of the bundled harness
+- [ ] Universal build for Intel Macs
 - [ ] Signed and notarized DMG with automatic updates
-- [ ] One product: the web app's retrieval and evaluations in the native app
 
-## Docs
+## Team
 
-[Web app architecture](docs/ARCHITECTURE.md) · [Web app performance budgets](docs/PERFORMANCE.md) · [Install test matrix](docs/INSTALL_TEST_MATRIX.md) · [Web app](docs/WEB_APP.md) · [Contributing](CONTRIBUTING.md) · [Process](docs/PROCESS.md) · [Engineering rules](AGENTS.md)
+| Name                | GitHub                                               |
+| ------------------- | ---------------------------------------------------- |
+| **Saurav Rijal**    | [@Rizsaurav](https://github.com/Rizsaurav)           |
+| **Prakriti Gautam** | [@0205prakriti](https://github.com/0205prakriti)     |
+| **Saroj Gautam**    | [@gautamsaroj220](https://github.com/gautamsaroj220) |
+
+## Acknowledgements
+
+AGENTGATE Studio builds on [llama.cpp](https://github.com/ggml-org/llama.cpp) (inference), [OpenCode](https://github.com/anomalyco/opencode) (agent harness), [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) (terminal), and the goal-round design of [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness). Models are open-weight GGUF builds distributed through [Hugging Face](https://huggingface.co).

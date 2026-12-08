@@ -24,7 +24,7 @@ public enum ToolCallCheck {
   static let maxCommandLength = 10_000
   static let maxPaths = 50
 
-  /// Nil when the call may go on to the permission gate (or, for a read-only tool, simply run).
+  /// Nil when the call may go on to the approval prompt (or, for a read-only tool, simply run).
   public static func check(_ call: AgentEvent.Permission, folder: URL) -> Rejection? {
     let tool = call.tool
     guard !tool.isEmpty, tool.count <= 64, tool.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" || $0 == "-" }) else {
