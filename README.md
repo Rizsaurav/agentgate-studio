@@ -4,6 +4,8 @@
 
 ### A private, sandboxed coding agent that runs entirely on your Mac.
 
+**Developed for CS 4398, Software Engineering Project.**
+
 Select a model, install it in one click, open a project, and work with an agent whose every command and edit is checked before it runs.
 
 [![CI](https://github.com/Rizsaurav/agentgate-studio/actions/workflows/verify.yml/badge.svg)](https://github.com/Rizsaurav/agentgate-studio/actions/workflows/verify.yml)
