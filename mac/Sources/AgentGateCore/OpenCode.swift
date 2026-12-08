@@ -200,15 +200,20 @@ enum AgentEventDecoder {
       if part.type == "tool", let name = part.tool {
         let state = part.state
         let input = state?.input
-        let date = { (ms: Double?) in ms.map { Date(timeIntervalSince1970: $0 / 1000) } }
+        let date: (Double?) -> Date? = { ms in ms.map { Date(timeIntervalSince1970: $0 / 1000) } }
+        // Built in typed steps: as one expression it is too slow for some compilers to type-check.
+        let status: String = state?.status ?? "pending"
+        let candidates: [String?] = [input?.command, input?.filePath, input?.pattern, input?.url, input?.path]
+        let detail: String = candidates.compactMap { $0 }.first ?? ""
+        // A running command reports its output so far in the metadata; the final output replaces it.
+        let output: String = state?.output ?? state?.metadata?.output ?? ""
+        let started: Date? = date(state?.time?.start)
+        let ended: Date? = date(state?.time?.end)
+        let truncated: Bool = state?.metadata?.truncated ?? false
         return .tool(.init(
-          id: id, name: name, status: state?.status ?? "pending",
-          detail: input?.command ?? input?.filePath ?? input?.pattern ?? input?.url ?? input?.path ?? "",
-          // A running command reports its output so far in the metadata; the final output replaces it.
-          output: state?.output ?? state?.metadata?.output ?? "", callID: part.callID,
+          id: id, name: name, status: status, detail: detail, output: output, callID: part.callID,
           title: state?.title, purpose: input?.description, exitCode: state?.metadata?.exit,
-          diff: state?.metadata?.diff, error: state?.error, started: date(state?.time?.start),
-          ended: date(state?.time?.end), truncated: state?.metadata?.truncated ?? false))
+          diff: state?.metadata?.diff, error: state?.error, started: started, ended: ended, truncated: truncated))
       }
       if part.type == "compaction" { return .compacted(partID: id) }
       if part.type == "step-finish" {
