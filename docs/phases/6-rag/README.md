@@ -1,8 +1,8 @@
 # Phase 6: better document answers (web app)
 
-**Status:** in review, PR #152 on `test/e5-retrieval-baseline`, 17 to 30 November.
+**Status:** done, 17 November to 8 December. Merged to `main` through PR #152.
 
-The web app's document search sometimes answered from thin evidence. This phase made answers stick to what the documents actually say.
+The web application's document search sometimes answered from insufficient evidence. This phase constrained answers to what the documents state.
 
 ## What we built
 
@@ -10,7 +10,3 @@ The web app's document search sometimes answered from thin evidence. This phase 
 - A find-then-answer system prompt, which fixed most of the unnecessary refusals.
 - Retrieval evaluations that retrieve each question once, so the CI job fits its time limit.
 - `./start`: one command to set up and start the web app.
-
-## Open
-
-Merge PR #152 into `dev` once it's reviewed.

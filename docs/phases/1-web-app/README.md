@@ -2,7 +2,7 @@
 
 **Status:** done, 2 to 3 November.
 
-We started with a local web app: a place to run an AI agent on your own projects, with the safety checks built in rather than bolted on.
+The project began as a local web application for running an AI agent on the user's own projects, with safety checks designed in from the start rather than added afterwards.
 
 ## What we built
 
