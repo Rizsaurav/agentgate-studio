@@ -64,7 +64,7 @@ services:
 
   ollama:
     profiles: ['ollama']
-    image: ollama/ollama:0.40.13@sha256:b2f0122c476bc9fe7ce679d8bb4bd555351e25e2554eefb156f61cb0a89cf429
+    image: ollama/ollama:0.40.21@sha256:8079c3b9ed3c128e1eb2f5f59157f5ad895b7050eb8a9fcd4c06f496b282c3fd
     volumes:
       - ollama:/root/.ollama
     # No ports: the app reaches it on the compose network, nothing outside the machine can.
