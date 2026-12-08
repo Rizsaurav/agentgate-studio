@@ -2,10 +2,10 @@
 
 Two local servers, both started and stopped by the app:
 
-| Process | Role | Talks to |
-| --- | --- | --- |
-| `llama-server` (llama.cpp b11765) | Engine: loads the GGUF, all layers on the GPU (`-ngl 999`), serves `/v1/chat/completions` | Harness |
-| `opencode serve` (1.19.5) | Harness: runs the agent loop in the project folder, inside the sandbox | App, engine |
+| Process                           | Role                                                                                      | Talks to    |
+| --------------------------------- | ----------------------------------------------------------------------------------------- | ----------- |
+| `llama-server` (llama.cpp b11765) | Engine: loads the GGUF, all layers on the GPU (`-ngl 999`), serves `/v1/chat/completions` | Harness     |
+| `opencode serve` (1.19.5)         | Harness: runs the agent loop in the project folder, inside the sandbox                    | App, engine |
 
 - Both listen on loopback, on OS-assigned ports, with a new secret per launch.
 - The app writes OpenCode's config to point at the engine, sends prompts and permission replies over HTTP, and reads steps from a server-sent event stream.

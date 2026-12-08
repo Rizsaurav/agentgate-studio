@@ -428,7 +428,8 @@ packages/controller/     The web app's controller: runs, documents, protection p
 scanner/                 LLM Guard prompt-injection scanner (Python)
 evals/                   Promptfoo security evaluations
 desktop/                 Electron shell for the web app
-docs/                    Web app architecture and performance, process, install test matrix
+AGENTS.md                Start here: what the app is, rules, how context is kept
+docs/                    Project state, phases, Mac topic docs, web app guide
 ```
 
 The repository also holds a cross-platform **web app**: agent sessions on Ollama or cloud models with shared project context, retrieval over reference documents, an LLM Guard scanner that fails closed, and Promptfoo evaluations in CI. How to run it with Docker or from source is in [docs/WEB_APP.md](docs/WEB_APP.md).

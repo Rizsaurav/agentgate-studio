@@ -3,6 +3,7 @@
 `InstallPipeline` runs eight steps in order: hardware, compatibility, quantization, download, configure, load, test, ready. Each error is wrapped with its step.
 
 Download:
+
 - Public URL `https://huggingface.co/{repo}/resolve/main/{file}`. No account or token.
 - Host can be overridden by a repair (`useMirror`) or `AGENTGATE_MODEL_HOST` (tests).
 - Resumes with an HTTP `Range` header; 3 attempts; 120 s without data is a stall.

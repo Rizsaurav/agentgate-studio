@@ -1,10 +1,10 @@
 # Layout and MVC
 
-| Layer | Where | What |
-| --- | --- | --- |
-| Model | `AgentGateCore` library | Planning, install, repair, tool-call rules, goals, storage. Never imports SwiftUI. Mostly structs and enums. |
-| Controller | `AppModel`, `CIModel` | `@Observable @MainActor`. Own long-running work, publish state views read but do not write. |
-| View | SwiftUI files in `AgentGateStudio` | Render state, send gestures. No business logic. |
+| Layer      | Where                              | What                                                                                                         |
+| ---------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Model      | `AgentGateCore` library            | Planning, install, repair, tool-call rules, goals, storage. Never imports SwiftUI. Mostly structs and enums. |
+| Controller | `AppModel`, `CIModel`              | `@Observable @MainActor`. Own long-running work, publish state views read but do not write.                  |
+| View       | SwiftUI files in `AgentGateStudio` | Render state, send gestures. No business logic.                                                              |
 
 Flow: a button calls a controller method, the controller calls the Model, events come back, and Observation re-renders only the views that read the changed property. `AppModel.route` picks the page.
 
