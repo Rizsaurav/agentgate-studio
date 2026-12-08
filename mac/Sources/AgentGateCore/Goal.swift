@@ -48,7 +48,6 @@ public struct Goal: Codable, Sendable, Equatable {
 
   public var roundsLeft: Int { max(maxRounds - roundsStarted, 0) }
   public var canStartRound: Bool { phase == .active && roundsLeft > 0 }
-  public var isFinished: Bool { phase == .complete || phase == .blocked }
 
   /// Starts the next round and returns the message the agent receives, or nil when no round may start.
   public mutating func startRound() -> String? {
