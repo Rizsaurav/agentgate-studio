@@ -1,4 +1,4 @@
-# 02 Native Mac app and one-click install
+# Phase 2: the Mac app and one-click install
 
 **Status:** done, 4 November.
 
@@ -13,4 +13,4 @@ Setting up a local model was the hardest part for users, so we moved to a native
 - Resumable downloads checked by SHA-256, and an install pipeline with eight visible steps.
 - An install failure matrix: every way an install can break, with a test. Writing it found four download bugs and an engine output spin, all fixed.
 
-**Where:** [docs/mac/02-planning.md](../../mac/02-planning.md), [docs/mac/03-install.md](../../mac/03-install.md), [docs/INSTALL_TEST_MATRIX.md](../../INSTALL_TEST_MATRIX.md).
+**Where:** [docs/mac/planning.md](../../mac/planning.md), [docs/mac/install.md](../../mac/install.md), [docs/INSTALL_TEST_MATRIX.md](../../INSTALL_TEST_MATRIX.md).

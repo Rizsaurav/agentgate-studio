@@ -1,4 +1,4 @@
-# 06 Grounded retrieval (web app)
+# Phase 6: better document answers (web app)
 
 **Status:** in review, PR #152 on `test/e5-retrieval-baseline`, 17 to 30 November.
 

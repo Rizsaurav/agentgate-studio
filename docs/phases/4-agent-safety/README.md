@@ -1,4 +1,4 @@
-# 04 Agent harness and safety
+# Phase 4: the agent and keeping it safe
 
 **Status:** done, 4 to 5 November.
 
@@ -13,8 +13,8 @@ With a model running, the next job was the coding agent itself, and making sure 
 - Projects as folders, a real terminal in the project (SwiftTerm), and a Profile page for provider keys.
 - A CI/CD tab reading GitHub Actions through `gh`: runs, steps, failure excerpts, rerun, cancel, and Fix with agent.
 
-## Later changes
+## Since then
 
-Project memory and per-turn traces were also added in this phase. The app never ended up using them, so they were removed in [phase 07](../07-cleanup-and-docs/README.md).
+Project memory and per-turn traces were also added in this phase. The app never ended up using them, so they were removed in [phase 7](../7-cleanup/README.md).
 
-**Where:** [docs/mac/05-engine-harness.md](../../mac/05-engine-harness.md), [docs/mac/06-safety.md](../../mac/06-safety.md), [docs/mac/08-ci.md](../../mac/08-ci.md).
+**Where:** [docs/mac/engine.md](../../mac/engine.md), [docs/mac/safety.md](../../mac/safety.md), [docs/mac/ci.md](../../mac/ci.md).

@@ -1,4 +1,4 @@
-# 03 Repair and the supervising agent
+# Phase 3: repair and the supervising agent
 
 **Status:** done, 4 November.
 
@@ -13,4 +13,4 @@ Installs fail in boring ways: cut connections, full disks, models that don't fit
 - A fix that failed twice can't be repeated. Installs are saved as they run, so a quit or crash offers Resume or Discard.
 - A model advisor: describe the task, get three models for this Mac.
 
-**Where:** [docs/mac/04-repair.md](../../mac/04-repair.md).
+**Where:** [docs/mac/repair.md](../../mac/repair.md).

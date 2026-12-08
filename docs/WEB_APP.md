@@ -1,6 +1,6 @@
 # Web app
 
-The native Mac app is described in the [README](../README.md). This page covers the cross-platform web app: a local web app for running Pi agent sessions on Ollama or cloud models, with shared project context, reference RAG, and enforced security checks. See the [architecture](ARCHITECTURE.md), and [phase 01](phases/01-web-harness/README.md) for how it was built.
+The native Mac app is described in the [README](../README.md). This page covers the cross-platform web app: a local web app for running Pi agent sessions on Ollama or cloud models, with shared project context, reference RAG, and enforced security checks. See the [architecture](ARCHITECTURE.md), and [phase 1](phases/1-web-app/README.md) for how it was built.
 
 ## Run it
 

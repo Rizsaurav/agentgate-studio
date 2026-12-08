@@ -4,7 +4,7 @@ Last updated: 2026-12-08. Keep this short; it's read at the start of every sessi
 
 ## Right now
 
-Phase 7, [cleanup and documentation](../phases/07-cleanup-and-docs/README.md). The app works end to end; this phase is about removing dead code and making the repo easy to pick up.
+Phase 7, [cleanup and docs](phases/7-cleanup/README.md). The app works end to end; this phase is about removing dead code and making the repo easy to pick up.
 
 - `chore/mac-debloat` (PR #180 into `dev`) removes code the app never ran: the memory and trace features, an unused permission store, and a few dead members. Tests went from 245 to 212 as a result. Not merged yet.
 - `docs/mac-context` (this work) adds this file, the phase folders, and short topic docs in `docs/mac/`. Branched from `chore/mac-debloat`, so merge that first.

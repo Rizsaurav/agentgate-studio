@@ -1,4 +1,4 @@
-# 05 Polish, performance and goals
+# Phase 5: polish, speed and goals
 
 **Status:** done, 7 to 24 November.
 
@@ -14,4 +14,4 @@ The app worked; this phase made it pleasant and fast, and gave the agent longer 
 - Goals: the agent improves a repo over several rounds with hard stop conditions, plus a repo overview on every project.
 - The README, with screenshots, diagrams and measured performance.
 
-**Where:** [docs/mac/07-goals.md](../../mac/07-goals.md), [docs/PERFORMANCE.md](../../PERFORMANCE.md).
+**Where:** [docs/mac/goals.md](../../mac/goals.md), [docs/PERFORMANCE.md](../../PERFORMANCE.md).

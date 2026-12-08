@@ -1,4 +1,4 @@
-# 01 Web harness
+# Phase 1: the web app
 
 **Status:** done, 2 to 3 November.
 
@@ -13,7 +13,7 @@ We started with a local web app: a place to run an AI agent on your own projects
 - Promptfoo security evaluations in CI, including a deliberately weak configuration that has to fail, so we know the suite catches regressions.
 - Docker setup, Playwright end-to-end tests, and an Electron shell for the web app.
 
-## Decisions that stuck
+## What we decided
 
 - Retrieved text is data, never instructions. Flagged passages are withheld, not whole documents.
 - If the scanner is down, nothing goes through.
