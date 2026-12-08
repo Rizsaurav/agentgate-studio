@@ -2,7 +2,7 @@
 
 **Status:** active, from 30 November. Update this file as the phase moves.
 
-The features are in. This phase removes what isn't used and makes the repo easy for the next person, or agent, to pick up.
+With the features complete, this phase removes unused code and makes the repository straightforward for the next developer or agent to pick up.
 
 ## Done
 
@@ -17,4 +17,4 @@ The features are in. This phase removes what isn't used and makes the repo easy 
 
 ## Done when
 
-`main` builds and tests clean, no open PRs left hanging, and status.md lists any debt we're leaving.
+`main` builds and tests clean, no pull requests are left open without a decision, and status.md lists the remaining technical debt.

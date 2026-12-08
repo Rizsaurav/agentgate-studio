@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-08. Keep this short; it's read at the start of every session.
+Last updated: 2026-12-08. Keep this file short; it is read at the start of every session.
 
 ## Right now
 
@@ -9,7 +9,7 @@ Phase 7, [cleanup and docs](phases/7-cleanup/README.md). `main` holds everything
 ## Next
 
 1. Go through the remaining open PRs (`gh pr list`). Many are older stacked web-app and Mac feature branches; close or rebase each one rather than leaving them open.
-2. Close phase 7 once that's done: fill in its README and start the next phase folder.
+2. Close phase 7 once that is complete: fill in its README and start the next phase folder.
 
 ## Known debt
 

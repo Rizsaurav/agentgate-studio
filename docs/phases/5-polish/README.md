@@ -2,7 +2,7 @@
 
 **Status:** done, 7 to 24 November.
 
-The app worked; this phase made it pleasant and fast, and gave the agent longer jobs.
+With the core features working, this phase improved usability and speed, and enabled the agent to take on longer tasks.
 
 ## What we built
 
