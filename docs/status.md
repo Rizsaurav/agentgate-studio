@@ -1,20 +1,15 @@
-# State
+# Status
 
 Last updated: 2026-12-08. Keep this short; it's read at the start of every session.
 
 ## Right now
 
-Phase 7, [cleanup and docs](phases/7-cleanup/README.md). The app works end to end; this phase is about removing dead code and making the repo easy to pick up.
-
-- `chore/mac-debloat` (PR #180 into `dev`) removes code the app never ran: the memory and trace features, an unused permission store, and a few dead members. Tests went from 245 to 212 as a result. Not merged yet.
-- `docs/mac-context` (this work) adds this file, the phase folders, and short topic docs in `docs/mac/`. Branched from `chore/mac-debloat`, so merge that first.
-- `test/e5-retrieval-baseline` (PR #152 into `dev`) is the web app's grounded document search. Not merged yet.
+Phase 7, [cleanup and docs](phases/7-cleanup/README.md). `main` holds everything as of 8 December: the Mac app cleanup (#180), grounded retrieval and `./start` for the web app (#152), and the project docs and README (#182), released through `dev` in #183.
 
 ## Next
 
-1. Merge PR #180, then this branch, into `dev`; then a release merge into `main`.
-2. Go through the stacked open PRs (`gh pr list`). Many are older web-app and Mac feature branches; close or rebase each one rather than leaving them open.
-3. The class diagram in the deck shows six repair operations; the code has ten. Update the diagram if it's used again.
+1. Go through the remaining open PRs (`gh pr list`). Many are older stacked web-app and Mac feature branches; close or rebase each one rather than leaving them open.
+2. Close phase 7 once that's done: fill in its README and start the next phase folder.
 
 ## Known debt
 
@@ -27,6 +22,7 @@ Phase 7, [cleanup and docs](phases/7-cleanup/README.md). The app works end to en
 
 Newest first. One line per session. Keep ten.
 
+- 2026-12-08: Merged #180, #182 and #152 into `dev` and released to `main` (#183). README restructured; class diagram now shows all ten repair operations.
 - 2026-12-08: Moved `AGENTS.md` back to the root as the single entry point, added this file and `docs/phases/`, removed stale phase-1 plan docs.
 - 2026-12-01: Added `docs/mac/` topic docs, each linked to its source files.
 - 2026-11-30: Removed dead code from the Mac app (PR #180); README test count updated to 212.
